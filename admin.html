@@ -163,7 +163,7 @@
             <div class="p-4 border-t border-rosegold/20 space-y-2">
                 <p id="sync-status" class="text-[11px] text-center font-semibold text-gray-400"><i class="fa-solid fa-circle text-[8px] mr-1"></i> Conectando...</p>
                 <p id="offline-status" class="hidden text-[11px] text-center font-semibold text-amber-600"><i class="fa-solid fa-wifi mr-1"></i> Sem internet: os dados não atualizam</p>
-                <p class="text-[10px] text-center text-gray-400">Versão v22 (aplicativo PWA)</p>
+                <p class="text-[10px] text-center text-gray-400">Versão v23 (aplicativo PWA)</p>
                 <button type="button" id="btn-alertas" onclick="alternarAlertas()" class="w-full bg-white border border-verdePetroleo text-verdePetroleo py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition">
                     <i class="fa-solid fa-bell"></i> <span id="btn-alertas-txt">Ativar alertas de pedido</span>
                 </button>
@@ -181,6 +181,35 @@
         <main class="flex-grow p-4 md:p-8 overflow-y-auto max-w-6xl">
             <!-- DASHBOARD -->
             <section id="tab-dashboard" class="tab-content space-y-6 pb-20 md:pb-0">
+                <!-- Controle da loja online: fechar/abrir e proteção automática -->
+                <div id="card-loja" class="bg-white p-5 rounded-2xl border border-rosegold/20 shadow-sm space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <p class="text-xs text-gray-500 uppercase font-semibold">Loja online</p>
+                            <p id="loja-estado" class="text-lg font-bold mt-0.5">Carregando...</p>
+                            <p id="loja-visitas" class="text-[11px] text-gray-500 mt-0.5"></p>
+                        </div>
+                        <button type="button" id="btn-loja-alternar" onclick="alternarLoja()" class="bg-red-600 hover:bg-red-700 text-white px-5 py-2.5 rounded-xl font-semibold text-sm shadow transition flex items-center gap-2">
+                            <i class="fa-solid fa-lock"></i> <span id="btn-loja-texto">Fechar loja</span>
+                        </button>
+                    </div>
+                    <details class="text-xs">
+                        <summary class="cursor-pointer font-bold text-marromCafe py-1">Mensagem e proteção automática</summary>
+                        <div class="space-y-3 pt-3">
+                            <div>
+                                <label class="block font-semibold text-marromCafe mb-1">Mensagem para os clientes quando estiver fechada (opcional)</label>
+                                <input id="loja-aviso" class="w-full bg-creme border border-rosegold/30 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-verdePetroleo" placeholder="Ex.: Voltamos amanhã às 8h!">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-marromCafe mb-1">Fechar sozinha depois de quantas visitas por dia? (0 = nunca fecha sozinha)</label>
+                                <input id="loja-limite" type="number" min="0" step="1" class="w-full bg-creme border border-rosegold/30 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-verdePetroleo" placeholder="Ex.: 300">
+                                <p class="text-[11px] text-gray-500 mt-1">Cada abertura da loja gasta tráfego do Supabase. Ao chegar nesse número, a loja fecha até meia-noite (horário de Brasília) e volta sozinha no dia seguinte. Dica: comece com 300 e acompanhe o consumo em Usage.</p>
+                            </div>
+                            <button type="button" onclick="salvarConfigLoja()" class="bg-verdePetroleo hover:bg-verdeHover text-white px-5 py-2 rounded-xl font-semibold text-xs shadow">Salvar</button>
+                        </div>
+                    </details>
+                </div>
+
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div class="bg-white p-5 rounded-2xl border border-rosegold/20 shadow-sm">
                         <p class="text-xs text-gray-500 uppercase font-semibold">Total em Aberto (Crediário)</p>
@@ -1687,7 +1716,48 @@
         // =====================================================================
         // DASHBOARD
         // =====================================================================
+        // ---------- Fechar / abrir a loja online ----------
+        let lojaAberta = true;
+        function diaBrasilia() { return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); }
+        async function carregarEstadoLoja() {
+            const [manual, aviso_, limite] = await Promise.all([getConfig('loja_aberta'), getConfig('loja_aviso'), getConfig('loja_limite_dia')]);
+            const { data: ac } = await sb.from('loja_acessos').select('total').eq('dia', diaBrasilia()).maybeSingle();
+            const visitas = ac ? Number(ac.total) : 0, lim = parseInt(limite, 10) || 0;
+            lojaAberta = manual !== 'nao';
+            const noLimite = lim > 0 && visitas >= lim;
+            const el = document.getElementById('loja-estado');
+            if (!lojaAberta) el.innerHTML = '<span class="text-red-600"><i class="fa-solid fa-lock mr-1"></i> FECHADA (por você)</span>';
+            else if (noLimite) el.innerHTML = '<span class="text-amber-600"><i class="fa-solid fa-shield-halved mr-1"></i> Fechada automaticamente (limite do dia atingido)</span>';
+            else el.innerHTML = '<span class="text-emerald-600"><i class="fa-solid fa-store mr-1"></i> ABERTA</span>';
+            document.getElementById('loja-visitas').textContent = `Visitas hoje: ${visitas}` + (lim > 0 ? ` de ${lim}` : ' (sem limite)');
+            document.getElementById('btn-loja-texto').textContent = lojaAberta ? 'Fechar loja' : 'Abrir loja';
+            const b = document.getElementById('btn-loja-alternar');
+            b.className = 'text-white px-5 py-2.5 rounded-xl font-semibold text-sm shadow transition flex items-center gap-2 ' + (lojaAberta ? 'bg-red-600 hover:bg-red-700' : 'bg-verdePetroleo hover:bg-verdeHover');
+            b.querySelector('i').className = 'fa-solid ' + (lojaAberta ? 'fa-lock' : 'fa-lock-open');
+            document.getElementById('loja-aviso').value = aviso_ || '';
+            document.getElementById('loja-limite').value = lim || '';
+        }
+        async function alternarLoja() {
+            const fechar = lojaAberta;
+            if (!(await confirmar(fechar ? 'Fechar a loja online? Os clientes verão um aviso de "loja fechada" e nenhum produto será carregado. Você continua usando o painel normalmente.' : 'Abrir a loja online de novo?'))) return;
+            await seguro(async () => {
+                await setConfig('loja_aberta', fechar ? 'nao' : 'sim');
+                aviso(fechar ? 'Loja fechada para os clientes.' : 'Loja aberta!', 'ok');
+                await carregarEstadoLoja();
+            });
+        }
+        async function salvarConfigLoja() {
+            const lim = String(Math.max(0, parseInt(document.getElementById('loja-limite').value, 10) || 0));
+            await seguro(async () => {
+                await setConfig('loja_aviso', document.getElementById('loja-aviso').value.trim());
+                await setConfig('loja_limite_dia', lim);
+                aviso('Configuração da loja salva!', 'ok');
+                await carregarEstadoLoja();
+            });
+        }
+
         async function loadDashboard() {
+            seguro(carregarEstadoLoja);
             const credList = await fetchCred();
             const pedidos = await fetchPedidos();
 
