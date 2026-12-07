@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Guia de Bolso - Loja do Helcinho</title>
+    <link rel="manifest" href="guia.webmanifest">
+    <meta name="theme-color" content="#008B74">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Guia Helcinho">
+    <link rel="icon" type="image/png" href="../logo-192.png">
+    <link rel="apple-touch-icon" href="../logo-192.png">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        tailwind.config = { theme: { extend: {
+            colors: { creme: '#FDF9F5', rosegold: '#D49B85', marromCafe: '#3E2723', verdePetroleo: '#008B74', verdeHover: '#006D5B' },
+            fontFamily: { sans: ['"Plus Jakarta Sans"', 'sans-serif'] } } } }
+    </script>
+    <style>
+        body { padding-top: env(safe-area-inset-top); }
+        .campo { width: 100%; background: #FDF9F5; border: 1px solid rgba(212,155,133,.3); border-radius: .75rem; padding: .55rem .8rem; font-size: .875rem; outline: none; }
+        .campo:focus { border-color: #008B74; }
+        .aba-ativa { color: #008B74; }
+        .aba-ativa .aba-ico { background: rgba(0,139,116,.12); }
+    </style>
+</head>
+<body class="bg-creme text-marromCafe font-sans min-h-screen flex flex-col">
+
+    <div id="toast-container" class="fixed top-4 right-4 z-[100] space-y-2 w-[calc(100%-2rem)] max-w-sm"></div>
+
+    <div id="modal-overlay" class="hidden fixed inset-0 z-[90] bg-black/50 flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-2xl p-5 space-y-4 shadow-xl">
+            <p id="modal-msg" class="text-sm font-semibold text-marromCafe whitespace-pre-line"></p>
+            <input id="modal-input" type="text" inputmode="decimal" class="hidden w-full bg-creme border border-rosegold/30 rounded-xl px-4 py-2 text-base focus:outline-none focus:border-verdePetroleo">
+            <div class="flex gap-2 justify-end">
+                <button type="button" id="modal-cancel" class="px-4 py-2 rounded-xl text-xs font-semibold bg-gray-100 text-gray-700">Cancelar</button>
+                <button type="button" id="modal-ok" class="px-4 py-2 rounded-xl text-xs font-semibold bg-verdePetroleo text-white">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- LOGIN (o mesmo usuário e senha do painel) -->
+    <div id="login-overlay" class="hidden fixed inset-0 z-50 bg-creme flex items-center justify-center p-4">
+        <form onsubmit="fazerLogin(event)" class="bg-white w-full max-w-sm p-6 rounded-2xl border border-rosegold/20 shadow-lg space-y-4">
+            <div class="text-center space-y-1">
+                <img src="../logo-192.png" alt="Logo" class="w-16 h-16 mx-auto rounded-2xl border border-rosegold/40">
+                <h1 class="font-extrabold text-base uppercase">Guia de Bolso</h1>
+                <p class="text-xs text-gray-500">Entre com o mesmo usuário e senha do painel</p>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold mb-1">Usuário</label>
+                <input type="text" id="login-email" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" class="campo">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold mb-1">Senha</label>
+                <input type="password" id="login-senha" required autocomplete="current-password" class="campo">
+            </div>
+            <p id="login-erro" class="hidden text-xs text-red-600 font-semibold"></p>
+            <button type="submit" id="login-btn" class="w-full bg-verdePetroleo hover:bg-verdeHover text-white py-2.5 rounded-xl font-semibold text-sm">Entrar</button>
+        </form>
+    </div>
+
+    <!-- APP -->
+    <div id="app" class="hidden flex-grow flex flex-col max-w-2xl w-full mx-auto">
+        <header class="sticky top-0 z-30 bg-creme/95 backdrop-blur border-b border-rosegold/20 px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-3 min-w-0">
+                <img src="../logo-192.png" alt="" class="w-10 h-10 rounded-xl border border-rosegold/40">
+                <div class="min-w-0">
+                    <h1 class="font-extrabold text-sm leading-tight">Guia de Bolso</h1>
+                    <p class="text-[10px] text-rosegold font-semibold uppercase">Crediário da loja</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="atualizarTudo(true)" aria-label="Atualizar" class="w-9 h-9 rounded-full bg-white border border-rosegold/30 text-verdePetroleo"><i class="fa-solid fa-rotate"></i></button>
+                <button type="button" onclick="sairGuia()" aria-label="Sair" class="w-9 h-9 rounded-full bg-white border border-rosegold/30 text-gray-500"><i class="fa-solid fa-right-from-bracket"></i></button>
+            </div>
+        </header>
+
+        <p id="offline" class="hidden bg-amber-100 text-amber-800 text-xs font-semibold text-center py-1.5">Sem internet. Conecte para ver e salvar.</p>
+
+        <main class="flex-grow px-4 py-4 pb-28 space-y-4">
+
+            <!-- RESUMO -->
+            <section id="tab-resumo" class="tab space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="bg-white p-4 rounded-2xl border border-rosegold/20 shadow-sm">
+                        <p class="text-[10px] text-gray-500 uppercase font-semibold">Total em aberto</p>
+                        <h3 id="dash-total-aberto" class="text-xl font-bold mt-1">R$ 0,00</h3>
+                    </div>
+                    <div class="bg-white p-4 rounded-2xl border border-rosegold/20 shadow-sm">
+                        <p class="text-[10px] text-red-600 uppercase font-semibold">Total atrasado</p>
+                        <h3 id="dash-total-atrasado" class="text-xl font-bold text-red-600 mt-1">R$ 0,00</h3>
+                    </div>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-red-200 shadow-sm space-y-3">
+                    <div class="flex items-center justify-between border-b pb-2">
+                        <h2 class="font-bold text-sm text-red-700"><i class="fa-solid fa-triangle-exclamation mr-1.5"></i> Contas atrasadas</h2>
+                        <span id="atrasadas-badge" class="bg-red-100 text-red-700 text-[11px] px-2.5 py-0.5 rounded-full font-bold">0 parcelas</span>
+                    </div>
+                    <div id="atrasadas-list" class="space-y-3"></div>
+                </div>
+            </section>
+
+            <!-- NOVA VENDA -->
+            <section id="tab-venda" class="tab hidden space-y-4">
+                <div class="bg-white p-4 rounded-2xl border border-rosegold/20 shadow-sm space-y-4">
+                    <h2 class="font-bold text-sm"><i class="fa-solid fa-credit-card text-rosegold mr-2"></i>Registrar venda no crediário</h2>
+                    <form id="cred-form" onsubmit="saveCrediario(event)" class="space-y-3">
+                        <div>
+                            <label class="block text-xs font-semibold mb-1 text-gray-500">Cliente</label>
+                            <select id="cred-cliente" required class="campo"><option value="">Selecione um cliente...</option></select>
+                            <button type="button" onclick="mostrarAba('clientes')" class="text-[11px] font-semibold text-verdePetroleo mt-1"><i class="fa-solid fa-user-plus"></i> Cliente novo? Cadastre aqui</button>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold mb-1 text-gray-500">Pedido da loja online (opcional)</label>
+                            <select id="cred-pedido" onchange="credCarregarPedido()" class="campo"><option value="">Venda direta (sem pedido)</option></select>
+                        </div>
+                        <div class="bg-creme/60 border border-rosegold/20 rounded-xl p-3 space-y-2">
+                            <label class="block text-xs font-semibold text-gray-500">Produtos vendidos (a baixa no estoque é automática)</label>
+                            <input type="search" id="cred-prod-busca" oninput="credPreencherProdutos()" placeholder="Filtrar a lista de produtos..." class="campo">
+                            <select id="cred-prod-select" class="campo"><option value="">Selecione o produto...</option></select>
+                            <div class="flex gap-2">
+                                <input type="number" id="cred-prod-qtd" min="1" value="1" class="campo !w-20" title="Quantidade">
+                                <button type="button" onclick="credAddItem()" class="flex-1 bg-marromCafe text-white px-4 py-2 rounded-xl text-xs font-semibold"><i class="fa-solid fa-plus mr-1"></i> Adicionar</button>
+                            </div>
+                            <div id="cred-itens" class="space-y-1.5"></div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold mb-1 text-gray-500">Valor total (R$)</label>
+                                <input type="number" step="0.01" id="cred-valor" placeholder="0,00" required class="campo">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold mb-1 text-gray-500">Qtd de parcelas</label>
+                                <input type="number" min="1" id="cred-parcelas" placeholder="Ex: 3" required class="campo">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold mb-1 text-gray-500">Data do 1º vencimento</label>
+                            <input type="date" id="cred-vencimento-inicial" required class="campo">
+                        </div>
+                        <button type="submit" id="cred-btn-submit" class="w-full bg-verdePetroleo hover:bg-verdeHover text-white py-3 rounded-xl font-semibold text-sm shadow">Gerar parcelas</button>
+                    </form>
+                </div>
+            </section>
+
+            <!-- CONTRATOS -->
+            <section id="tab-contratos" class="tab hidden space-y-4">
+                <div class="bg-white p-4 rounded-2xl border border-rosegold/20 shadow-sm space-y-3">
+                    <h2 class="font-bold text-sm"><i class="fa-solid fa-file-invoice-dollar text-blue-500 mr-2"></i>Contratos e parcelas ativas</h2>
+                    <input type="search" id="contrato-busca" oninput="filtrarContratos()" placeholder="Buscar cliente..." class="campo">
+                    <div id="crediario-list" class="space-y-3"></div>
+                </div>
+            </section>
+
+            <!-- CLIENTES -->
+            <section id="tab-clientes" class="tab hidden space-y-4">
+                <div class="bg-white p-4 rounded-2xl border border-rosegold/20 shadow-sm space-y-3">
+                    <h2 id="cli-titulo" class="font-bold text-sm"><i class="fa-solid fa-user-plus text-rosegold mr-2"></i>Cadastrar cliente</h2>
+                    <form onsubmit="salvarCliente(event)" class="space-y-2.5">
+                        <input type="hidden" id="cli-id">
+                        <input id="cli-nome" class="campo" placeholder="Nome completo" required>
+                        <input id="cli-zap" class="campo" placeholder="WhatsApp com DDD (ex.: 16999999999)" inputmode="tel">
+                        <input id="cli-end" class="campo" placeholder="Endereço">
+                        <div class="flex gap-2">
+                            <button type="submit" class="flex-1 bg-verdePetroleo text-white py-2.5 rounded-xl font-semibold text-sm">Salvar cliente</button>
+                            <button type="button" onclick="limparCliente()" class="px-4 py-2.5 rounded-xl bg-gray-100 text-gray-600 text-sm font-semibold">Limpar</button>
+                        </div>
+                    </form>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-rosegold/20 shadow-sm space-y-3">
+                    <h2 class="font-bold text-sm"><i class="fa-solid fa-address-book text-rosegold mr-2"></i>Clientes</h2>
+                    <input type="search" id="cli-busca" oninput="renderClientes()" placeholder="Buscar cliente..." class="campo">
+                    <div id="clientes-list" class="space-y-2"></div>
+                </div>
+            </section>
+        </main>
+
+        <nav class="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-rosegold/20 pb-[env(safe-area-inset-bottom)]">
+            <div class="max-w-2xl mx-auto grid grid-cols-4 text-[10px] font-semibold text-gray-500">
+                <button type="button" data-aba="resumo" onclick="mostrarAba('resumo')" class="py-2 flex flex-col items-center gap-0.5"><span class="aba-ico w-10 h-7 rounded-full flex items-center justify-center"><i class="fa-solid fa-chart-pie"></i></span>Resumo</button>
+                <button type="button" data-aba="venda" onclick="mostrarAba('venda')" class="py-2 flex flex-col items-center gap-0.5"><span class="aba-ico w-10 h-7 rounded-full flex items-center justify-center"><i class="fa-solid fa-cart-plus"></i></span>Nova venda</button>
+                <button type="button" data-aba="contratos" onclick="mostrarAba('contratos')" class="py-2 flex flex-col items-center gap-0.5"><span class="aba-ico w-10 h-7 rounded-full flex items-center justify-center"><i class="fa-solid fa-file-invoice-dollar"></i></span>Contratos</button>
+                <button type="button" data-aba="clientes" onclick="mostrarAba('clientes')" class="py-2 flex flex-col items-center gap-0.5"><span class="aba-ico w-10 h-7 rounded-full flex items-center justify-center"><i class="fa-solid fa-address-book"></i></span>Clientes</button>
+            </div>
+        </nav>
+    </div>
+
+    <script>
+        // =====================================================================
+        // GUIA DE BOLSO: usa o MESMO banco e o MESMO login do painel administrativo.
+        // Tudo o que é feito aqui aparece no painel, e o contrário também.
+        // =====================================================================
+        const SUPABASE_URL = 'https://mvozwxrcpnuozkshhsuu.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_MDOBof344_XNrRFHaeCdNg_bVqO1BkH';
+        const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        let products = [];
+        let clientesCache = [];
+
+        // ---------- funções iguais às do painel ----------
+        function esc(s) {
+            return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+
+        function fmtBRL(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); }
+
+        function dataParaISO(date) {
+            return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        }
+
+        function hojeISO() { return dataParaISO(new Date()); }
+
+        function fmtDataISO(iso) { return String(iso || '').split('-').reverse().join('/'); }
+
+        function setTxt(id, txt) { const el = document.getElementById(id); if (el) el.textContent = txt; }
+
+        function aviso(msg, tipo = 'erro') {
+            const box = document.getElementById('toast-container');
+            if (!box) return;
+            const el = document.createElement('div');
+            const cor = tipo === 'ok' ? 'bg-emerald-600' : 'bg-red-600';
+            el.className = `${cor} text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-lg`;
+            el.textContent = msg;
+            box.appendChild(el);
+            setTimeout(() => el.remove(), tipo === 'ok' ? 5000 : 9000);
+        }
+
+        function abrirModal({ msg, comInput = false, valor = '' }) {
+            return new Promise(resolve => {
+                const ov = document.getElementById('modal-overlay');
+                const input = document.getElementById('modal-input');
+                const ok = document.getElementById('modal-ok');
+                const cancel = document.getElementById('modal-cancel');
+                document.getElementById('modal-msg').textContent = msg;
+                input.classList.toggle('hidden', !comInput);
+                input.value = valor;
+                ov.classList.remove('hidden');
+                if (comInput) setTimeout(() => input.focus(), 60);
+                const fechar = (res) => {
+                    ov.classList.add('hidden');
+                    ok.onclick = null; cancel.onclick = null; input.onkeydown = null;
+                    resolve(res);
+                };
+                ok.onclick = () => fechar(comInput ? input.value : true);
+                cancel.onclick = () => fechar(comInput ? null : false);
+                input.onkeydown = (e) => {
+                    if (e.key === 'Enter') { e.preventDefault(); ok.onclick(); }
+                    if (e.key === 'Escape') cancel.onclick();
+                };
+            });
+        }
+
+        const confirmar = (msg) => abrirModal({ msg });
+
+        const perguntar = (msg, valor = '') => abrirModal({ msg, comInput: true, valor });
+
+        const semAcento = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+        function seguro(fn) { return Promise.resolve().then(fn).catch(() => {}); }
+
+        function normPedido(r) {
+            const itens = r.itensdetalhados ?? r.itensDetalhados;
+            return {
+                ...r,
+                valorTotal: Number(r.valortotal ?? r.valorTotal ?? 0),
+                itensDetalhados: Array.isArray(itens) ? itens : [],
+                formaPagamento: r.formapagamento ?? r.formaPagamento ?? '',
+                status: r.status || 'Novo'
+            };
+        }
+
+        function normCred(r) {
+            return { ...r, valorTotal: Number(r.valortotal ?? r.valorTotal ?? 0), parcelas: Array.isArray(r.parcelas) ? r.parcelas : [] };
+        }
+
+        async function db(promessa, contexto) {
+            const { data, error } = await promessa;
+            if (error) {
+                console.error(contexto, error);
+                aviso(`${contexto}: ${error.message}`);
+                throw error;
+            }
+            return data;
+        }
+
+        async function fetchPedidos() {
+            const data = await db(sb.from('pedidos').select('*').order('criado_em', { ascending: false }), 'Carregar pedidos');
+            return (data || []).map(normPedido);
+        }
+
+        async function fetchCred() {
+            const data = await db(sb.from('crediario').select('*').order('criado_em', { ascending: false }), 'Carregar crediário');
+            return (data || []).map(normCred);
+        }
+
+        async function fetchClientes() {
+            const data = await db(sb.from('clientes').select('*').order('nome', { ascending: true }), 'Carregar clientes');
+            return data || [];
+        }
+
+        async function getConfig(chave) {
+            const { data, error } = await sb.from('configuracoes').select('valor').eq('id', chave).maybeSingle();
+            if (error) { console.error(error); aviso('Carregar configurações: ' + error.message); return null; }
+            return data ? data.valor : null;
+        }
+
+        function loginParaEmail(txt) {
+            const v = String(txt || '').trim().toLowerCase();
+            return v.includes('@') ? v : v + DOMINIO_LOGIN;
+        }
+
+        const DOMINIO_LOGIN = '@lojahelcinho.example.com';
+
+        const TEMPLATE_COBRANCA_PADRAO =
+            'Olá, {cliente}! Tudo bem? 😊\n' +
+            'Passando para lembrar que a parcela {parcela} no valor de R$ {valor}, com vencimento em {vencimento}, está em aberto há {dias} dia(s).\n' +
+            'Podemos combinar o pagamento? Obrigado!';
+
+        const credAberto = {};
+
+        let credItens = [];
+
+        let credPedidos = [];
+
+        async function saveCrediario(e) {
+            e.preventDefault();
+            const cliente = document.getElementById('cred-cliente').value;
+            const optCli = document.getElementById('cred-cliente').selectedOptions[0];
+            const clienteId = (optCli && optCli.dataset.id) || null;
+            const pedidoId = document.getElementById('cred-pedido').value || null;
+            if (credItens.length === 0) return aviso('Adicione ao menos um produto da lista suspensa.');
+            const produtos = credItens.map(i => `${i.qtd}x ${i.nome}`).join(', ');
+            const valorTotal = parseFloat(document.getElementById('cred-valor').value);
+            const qtdParcelas = parseInt(document.getElementById('cred-parcelas').value);
+            const dataInicialStr = document.getElementById('cred-vencimento-inicial').value;
+
+            if (!cliente) return aviso('Selecione um cliente!');
+            if (!dataInicialStr) return aviso('Informe a data do primeiro vencimento!');
+            if (!qtdParcelas || qtdParcelas < 1) return aviso('Informe a quantidade de parcelas!');
+            if (!valorTotal || valorTotal <= 0) return aviso('Informe o valor total!');
+
+            const valorParcela = Number((valorTotal / qtdParcelas).toFixed(2));
+            const parcelas = [];
+            const dataBase = new Date(dataInicialStr + 'T00:00:00');
+            for (let i = 1; i <= qtdParcelas; i++) {
+                const valorEsta = (i === qtdParcelas)
+                    ? Number((valorTotal - valorParcela * (qtdParcelas - 1)).toFixed(2))
+                    : valorParcela;
+                parcelas.push({
+                    id: Date.now() + i,
+                    numero: `${i}/${qtdParcelas}`,
+                    valorOriginal: valorEsta,
+                    valorPago: 0,
+                    vencimento: dataParaISO(dataBase),
+                    status: 'Pendente'
+                });
+                dataBase.setDate(dataBase.getDate() + 30);
+            }
+
+            const venda = { id: 'CRED-' + Date.now(), cliente, cliente_id: clienteId, produtos, itens: credItens, pedido_id: pedidoId, valortotal: valorTotal, parcelas };
+            await seguro(async () => {
+                await db(sb.from('crediario').upsert([venda]), 'Salvar crediário');
+                aviso('Venda parcelada gerada! Estoque baixado automaticamente.', 'ok');
+                document.getElementById('cred-form').reset();
+                credItens = [];
+                credRenderItens();
+                await loadCrediario();
+                await carregarResumo();
+                await carregarProdutos();
+                await credPreencherPedidos();
+                if (await confirmar('Venda registrada! Deseja enviar o recibo (imagem com a logo da loja) por WhatsApp agora?')) {
+                    await enviarReciboImagem(venda.id, venda);
+                }
+            });
+        }
+
+        async function loadCrediario() {
+            const list = document.getElementById('crediario-list');
+            const credList = await fetchCred();
+            const hoje = hojeISO();
+
+            list.innerHTML = credList.length === 0 ? '<p class="text-xs text-gray-400">Nenhum contrato ativo.</p>' : credList.map(venda => {
+                const aberto = !!credAberto[venda.id];
+                const itens = Array.isArray(venda.itens) ? venda.itens : [];
+                const linhasProdutos = itens.length
+                    ? itens.map(i => `<p>${esc(i.qtd)} x ${esc(i.nome)}</p>`).join('')
+                    : `<p>${esc(venda.produtos || '')}</p>`;
+                return `
+                <div data-cred="${esc(venda.id)}" class="bg-creme rounded-xl border border-rosegold/20 text-xs">
+                    <button type="button" data-act="toggle-cred" data-id="${esc(venda.id)}" class="w-full flex items-center justify-between gap-3 px-4 py-3 text-left">
+                        <span class="text-verdePetroleo font-bold text-sm min-w-0 truncate"><i class="fa-solid fa-user mr-2"></i>Cliente: ${esc(venda.cliente)}</span>
+                        <span class="shrink-0 w-6 h-6 rounded-full bg-verdePetroleo text-white flex items-center justify-center"><i class="fa-solid ${aberto ? 'fa-chevron-right' : 'fa-chevron-down'} text-[10px]"></i></span>
+                    </button>
+                    <div class="corpo-cred ${aberto ? '' : 'hidden'} px-4 pb-4 space-y-3">
+                        <div class="font-bold text-marromCafe space-y-0.5">
+                            <p>${fmtBRL(venda.valorTotal)}</p>
+                            ${linhasProdutos}
+                        </div>
+                        <div class="flex items-center justify-between gap-3 flex-wrap">
+                            <span class="flex items-center gap-2 flex-wrap">
+                                <button type="button" data-act="recibo-img" data-id="${esc(venda.id)}" class="bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5"><i class="fa-brands fa-whatsapp"></i> Enviar recibo</button>
+                                <button type="button" data-act="recibo" data-id="${esc(venda.id)}" class="bg-white border border-green-600 text-green-700 px-3 py-1.5 rounded-lg font-semibold" title="Enviar como mensagem de texto">Só texto</button>
+                            </span>
+                            <button type="button" data-act="del-contrato" data-id="${esc(venda.id)}" class="text-red-500 hover:text-red-700 font-semibold">Excluir Venda</button>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            ${venda.parcelas.map((p, pIndex) => {
+                                const saldo = Number(p.valorOriginal || 0) - Number(p.valorPago || 0);
+                                let statusTxt = p.status;
+                                if (saldo <= 0) statusTxt = 'Paga';
+                                else if (p.vencimento < hoje) statusTxt = 'ATRASADA';
+                                return `
+                                    <div class="p-2 rounded border bg-white flex flex-col justify-between">
+                                        <div>
+                                            <b>Parc ${esc(p.numero)}</b> | ${fmtBRL(saldo)}<br>
+                                            Venc: ${fmtDataISO(p.vencimento)}<br>
+                                            Status: <span class="${statusTxt === 'ATRASADA' ? 'text-red-600 font-bold' : ''}">${esc(statusTxt)}</span>
+                                        </div>
+                                        ${saldo > 0 ? `<button type="button" data-act="baixar" data-id="${esc(venda.id)}" data-p="${pIndex}" class="mt-2 bg-verdePetroleo text-white py-1 rounded text-[10px] font-semibold">Baixar</button>` : ''}
+                                    </div>`;
+                            }).join('')}
+                        </div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        async function enviarReciboCrediario(vendaId, vendaLocal) {
+            let venda = vendaLocal ? normCred(vendaLocal) : null;
+            if (!venda) {
+                const row = await db(sb.from('crediario').select('*').eq('id', vendaId).maybeSingle(), 'Carregar contrato');
+                if (!row) return aviso('Contrato não encontrado.');
+                venda = normCred(row);
+            }
+            const clientes = await fetchClientes();
+            const cli = clientes.find(c => (venda.cliente_id && c.id === venda.cliente_id) || c.nome === venda.cliente);
+            let numero = String((cli && cli.whatsapp) || '').replace(/\D/g, '');
+            if (!numero) return aviso('Este cliente não tem WhatsApp cadastrado. Cadastre o WhatsApp dele na aba Clientes do Guia ou na Cartilha de Clientes do painel.');
+            if (numero.length <= 11) numero = '55' + numero;
+
+            const dataCompra = venda.criado_em ? new Date(venda.criado_em) : new Date();
+            const dataTxt = dataCompra.toLocaleDateString('pt-BR');
+            const itens = Array.isArray(venda.itens) ? venda.itens : [];
+            const linhasProdutos = itens.length
+                ? itens.map(i => `• ${i.qtd}x ${i.nome}\n    ${fmtBRL(Number(i.preco || 0) * Number(i.qtd || 1))}`).join('\n')
+                : `• ${venda.produtos || 'Produtos da compra'}`;
+            const parcelas = venda.parcelas || [];
+            // parcelas em fonte monoespaçada (```), para as colunas ficarem alinhadas no WhatsApp
+            const larg = Math.max(...parcelas.map(p => fmtBRL(p.valorOriginal).length), 0);
+            const linhasParcelas = parcelas.map(p =>
+                `${String(p.numero).padEnd(5)} ${fmtDataISO(p.vencimento)}  ${fmtBRL(p.valorOriginal).padStart(larg)}`).join('\n');
+            const linha = '━━━━━━━━━━━━━━━━━━';
+
+            const msg =
+`*LOJA DO HELCINHO*
+_Perfumaria & Presentes_
+
+*RECIBO DE COMPRA NO CREDIÁRIO*
+${linha}
+
+*Cliente:* ${venda.cliente}
+*Data da compra:* ${dataTxt}
+
+*PRODUTOS*
+${linhasProdutos}
+
+${linha}
+*VALOR TOTAL:* ${fmtBRL(venda.valorTotal)}
+*Parcelamento:* ${parcelas.length}x
+
+*PARCELAS*  _(nº · vencimento · valor)_
+\`\`\`${linhasParcelas}\`\`\`
+${linha}
+
+Acompanhe suas parcelas no site da loja, pelo menu ☰ › Crediário em aberto.
+
+Obrigado pela preferência!`;
+            window.open(`https://wa.me/${numero}?text=${encodeURIComponent(msg)}`, '_blank');
+        }
+
+        async function dadosParaRecibo(vendaId, vendaLocal) {
+            let venda = vendaLocal ? normCred(vendaLocal) : null;
+            if (!venda) {
+                const row = await db(sb.from('crediario').select('*').eq('id', vendaId).maybeSingle(), 'Carregar contrato');
+                if (!row) { aviso('Contrato não encontrado.'); return null; }
+                venda = normCred(row);
+            }
+            const clientes = await fetchClientes();
+            const cli = clientes.find(c => (venda.cliente_id && c.id === venda.cliente_id) || c.nome === venda.cliente);
+            let numero = String((cli && cli.whatsapp) || '').replace(/\D/g, '');
+            if (numero && numero.length <= 11) numero = '55' + numero;
+            return { venda, numero };
+        }
+
+        async function gerarReciboPNG(venda) {
+            try { await document.fonts.load('700 30px "Plus Jakarta Sans"'); await document.fonts.load('400 30px "Plus Jakarta Sans"'); } catch (e) {}
+            const FONTE = '"Plus Jakarta Sans", "Segoe UI", Arial, sans-serif';
+            const W = 1080, M = 70, VERDE = '#008B74', MARROM = '#3E2723', ROSE = '#D49B85', CREME = '#FDF9F5';
+            const cv = document.createElement('canvas'); cv.width = W; cv.height = 4200;
+            const c = cv.getContext('2d');
+            c.fillStyle = CREME; c.fillRect(0, 0, W, cv.height);
+
+            const quebra = (txt, max, font) => {
+                c.font = font; const palavras = String(txt).split(' '); const linhas = []; let atual = '';
+                for (const p of palavras) { const t = atual ? atual + ' ' + p : p; if (c.measureText(t).width > max && atual) { linhas.push(atual); atual = p; } else atual = t; }
+                if (atual) linhas.push(atual); return linhas;
+            };
+            const texto = (t, x, y, font, cor, alinhar = 'left') => { c.font = font; c.fillStyle = cor; c.textAlign = alinhar; c.fillText(t, x, y); };
+            const linhaH = (y) => { c.strokeStyle = 'rgba(212,155,133,.55)'; c.lineWidth = 2; c.beginPath(); c.moveTo(M, y); c.lineTo(W - M, y); c.stroke(); };
+
+            // cabeçalho com logotipo
+            let y = 70;
+            const logo = await carregarImagem('../logo-512.png');
+            const L = 250;   // logotipo quadrado (não corta o nome da loja)
+            if (logo) {
+                c.save(); c.beginPath(); c.roundRect(W / 2 - L / 2, y, L, L, 36); c.clip();
+                c.drawImage(logo, W / 2 - L / 2, y, L, L); c.restore();
+                c.strokeStyle = ROSE; c.lineWidth = 3; c.beginPath(); c.roundRect(W / 2 - L / 2, y, L, L, 36); c.stroke();
+                y += L + 70;
+            } else y += 20;
+            texto('LOJA DO HELCINHO', W / 2, y, `800 46px ${FONTE}`, MARROM, 'center'); y += 40;
+            texto('PERFUMARIA & PRESENTES', W / 2, y, `600 22px ${FONTE}`, ROSE, 'center'); y += 80;
+
+            // título
+            c.fillStyle = VERDE; const faixa = 74; c.beginPath(); c.roundRect(M, y - 48, W - M * 2, faixa, 16); c.fill();
+            texto('RECIBO DE COMPRA NO CREDIÁRIO', W / 2, y, `700 32px ${FONTE}`, '#ffffff', 'center'); y += 80;
+
+            // cliente e data
+            const dataCompra = venda.criado_em ? new Date(venda.criado_em) : new Date();
+            texto('CLIENTE', M, y, `700 20px ${FONTE}`, ROSE); y += 36;
+            texto(venda.cliente || '', M, y, `700 36px ${FONTE}`, MARROM); y += 54;
+            texto('DATA DA COMPRA', M, y, `700 20px ${FONTE}`, ROSE); y += 36;
+            texto(dataCompra.toLocaleDateString('pt-BR'), M, y, `600 32px ${FONTE}`, MARROM); y += 50;
+            linhaH(y); y += 55;
+
+            // produtos
+            texto('PRODUTOS', M, y, `700 20px ${FONTE}`, ROSE); y += 20;
+            const itens = Array.isArray(venda.itens) && venda.itens.length ? venda.itens : null;
+            const lista = itens ? itens.map(i => ({ nome: `${i.qtd}x ${i.nome}`, valor: fmtBRL(Number(i.preco || 0) * Number(i.qtd || 1)) }))
+                                : [{ nome: venda.produtos || 'Produtos da compra', valor: '' }];
+            for (const it of lista) {
+                const ls = quebra(it.nome, W - M * 2 - 230, `600 30px ${FONTE}`);
+                y += 46;
+                ls.forEach((l, k) => { texto(l, M, y + k * 40, `600 30px ${FONTE}`, MARROM); });
+                if (it.valor) texto(it.valor, W - M, y, `700 30px ${FONTE}`, MARROM, 'right');
+                y += (ls.length - 1) * 40 + 10;
+            }
+            y += 30; linhaH(y); y += 70;
+
+            // total
+            texto('VALOR TOTAL', M, y, `700 28px ${FONTE}`, MARROM);
+            texto(fmtBRL(venda.valorTotal), W - M, y, `800 46px ${FONTE}`, VERDE, 'right'); y += 52;
+            const parcelas = venda.parcelas || [];
+            texto('Parcelamento', M, y, `500 26px ${FONTE}`, '#6b5a55');
+            texto(`${parcelas.length}x`, W - M, y, `700 28px ${FONTE}`, MARROM, 'right'); y += 55;
+
+            // parcelas
+            c.fillStyle = '#ffffff'; c.strokeStyle = 'rgba(212,155,133,.45)'; c.lineWidth = 2;
+            const altTab = 64 + parcelas.length * 66 + 10;
+            c.beginPath(); c.roundRect(M, y, W - M * 2, altTab, 18); c.fill(); c.stroke();
+            c.fillStyle = 'rgba(0,139,116,.10)'; c.beginPath(); c.roundRect(M, y, W - M * 2, 60, [18, 18, 0, 0]); c.fill();
+            texto('PARCELA', M + 30, y + 40, `700 20px ${FONTE}`, VERDE);
+            texto('VENCIMENTO', W / 2, y + 40, `700 20px ${FONTE}`, VERDE, 'center');
+            texto('VALOR', W - M - 30, y + 40, `700 20px ${FONTE}`, VERDE, 'right');
+            parcelas.forEach((p, k) => {
+                const yy = y + 60 + (k + 1) * 66 - 20;
+                if (k > 0) { c.strokeStyle = 'rgba(212,155,133,.25)'; c.beginPath(); c.moveTo(M + 20, yy - 46); c.lineTo(W - M - 20, yy - 46); c.stroke(); }
+                texto(String(p.numero), M + 30, yy, `700 30px ${FONTE}`, MARROM);
+                texto(fmtDataISO(p.vencimento), W / 2, yy, `600 30px ${FONTE}`, MARROM, 'center');
+                texto(fmtBRL(p.valorOriginal), W - M - 30, yy, `700 30px ${FONTE}`, MARROM, 'right');
+            });
+            y += altTab + 60;
+
+            // rodapé
+            const rod = quebra('Acompanhe suas parcelas no site da loja, pelo menu ☰ › Crediário em aberto.', W - M * 2, `500 24px ${FONTE}`);
+            rod.forEach((l, k) => texto(l, W / 2, y + k * 34, `500 24px ${FONTE}`, '#6b5a55', 'center'));
+            y += rod.length * 34 + 20;
+            texto('Obrigado pela preferência!', W / 2, y + 20, `700 30px ${FONTE}`, VERDE, 'center'); y += 85;
+
+            // recorta na altura exata
+            const out = document.createElement('canvas'); out.width = W; out.height = y;
+            out.getContext('2d').drawImage(cv, 0, 0, W, y, 0, 0, W, y);
+            return await new Promise(res => out.toBlob(res, 'image/png'));
+        }
+
+        async function enviarReciboImagem(vendaId, vendaLocal) {
+            const d = await dadosParaRecibo(vendaId, vendaLocal);
+            if (!d) return;
+            const { venda, numero } = d;
+            const blob = await gerarReciboPNG(venda);
+            if (!blob) return aviso('Não foi possível gerar a imagem do recibo.');
+            const nomeArq = 'recibo-' + String(venda.cliente || 'cliente').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.png';
+            const arquivo = new File([blob], nomeArq, { type: 'image/png' });
+
+            // Celular: abre a tela de compartilhar (escolha o WhatsApp e o cliente)
+            if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
+                try {
+                    await navigator.share({ files: [arquivo], title: 'Recibo - Loja do Helcinho' });
+                    return;
+                } catch (e) {
+                    if (e && e.name === 'AbortError') return;   // você fechou a tela de compartilhar
+                    console.error('Compartilhar recibo', e);
+                }
+            }
+            // Computador: baixa a imagem e abre a conversa do cliente para você anexar
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = nomeArq; document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+            if (numero) window.open(`https://wa.me/${numero}`, '_blank');
+            aviso(`Imagem "${nomeArq}" salva em Downloads. No WhatsApp que abriu, toque no clipe e anexe a imagem.` + (numero ? '' : ' (Este cliente não tem WhatsApp cadastrado.)'), 'ok');
+        }
+
+        async function baixarParcela(vendaId, pIndex) {
+            const row = await db(sb.from('crediario').select('*').eq('id', vendaId).maybeSingle(), 'Carregar contrato');
+            if (!row) return aviso('Contrato não encontrado (pode ter sido excluído em outro aparelho).');
+            const venda = normCred(row);
+            const parcela = venda.parcelas[pIndex];
+            if (!parcela) return;
+
+            const saldo = Number(parcela.valorOriginal) - Number(parcela.valorPago || 0);
+            const resp = await perguntar(`Valor a baixar (Saldo: R$ ${saldo.toFixed(2)})`, saldo.toFixed(2));
+            if (!resp) return;
+            const valorPago = parseFloat(String(resp).replace(',', '.'));
+            if (isNaN(valorPago) || valorPago <= 0) return aviso('Valor inválido!');
+
+            parcela.valorPago = Number((Number(parcela.valorPago || 0) + valorPago).toFixed(2));
+            parcela.status = parcela.valorPago >= parcela.valorOriginal ? 'Paga' : 'Parcial';
+
+            // atualiza só as parcelas deste contrato
+            await db(sb.from('crediario').update({ parcelas: venda.parcelas }).eq('id', vendaId), 'Registrar baixa');
+            aviso('Baixa registrada com sucesso!', 'ok');
+            await loadCrediario();
+            await carregarResumo();
+        }
+
+        async function deleteContrato(vendaId) {
+            if (!(await confirmar('Deseja excluir este contrato? Se ele baixou estoque, os produtos voltam ao estoque.'))) return;
+            await db(sb.from('crediario').delete().eq('id', vendaId), 'Excluir contrato');
+            await loadCrediario();
+            await carregarResumo();
+            await carregarProdutos();
+            await credPreencherPedidos();
+        }
+
+        async function credPreencherPedidos() {
+            const sel = document.getElementById('cred-pedido');
+            if (!sel) return;
+            const [peds, creds] = await Promise.all([fetchPedidos(), fetchCred()]);
+            const usados = new Set(creds.map(c => c.pedido_id).filter(Boolean));
+            credPedidos = peds.filter(p => p.formaPagamento === 'Crediário' && p.status !== 'Cancelado' && !usados.has(p.id));
+            const atual = sel.value;
+            sel.innerHTML = '<option value="">Venda direta (sem pedido)</option>' + credPedidos.map(p =>
+                `<option value="${esc(p.id)}">${esc(p.id)} — ${esc(p.cliente || '')} — ${fmtBRL(p.valorTotal)}</option>`).join('');
+            if (atual && credPedidos.some(p => p.id === atual)) sel.value = atual;
+        }
+
+        async function credCarregarPedido() {
+            const id = document.getElementById('cred-pedido').value;
+            if (!id) { credItens = []; credRenderItens(); return; }
+            const ped = credPedidos.find(p => p.id === id);
+            if (!ped) return;
+            credItens = (ped.itensDetalhados || []).map(i => ({ id: i.id, nome: i.nome, preco: Number(i.preco || 0), qtd: Number(i.qtd || 1) }));
+            credRenderItens();
+            // descobre o cliente: pelo vínculo do login ou pelo nome
+            let nome = '';
+            if (ped.login_id) {
+                const r = await sb.from('clientes_login').select('cliente_id').eq('id', ped.login_id).maybeSingle();
+                if (r.data && r.data.cliente_id) {
+                    const c = await sb.from('clientes').select('nome').eq('id', r.data.cliente_id).maybeSingle();
+                    if (c.data) nome = c.data.nome;
+                }
+            }
+            const selCli = document.getElementById('cred-cliente');
+            const opts = Array.from(selCli.options);
+            const alvo = opts.find(o => o.value && (o.value === nome || semAcento(o.value) === semAcento(ped.cliente)));
+            if (alvo) selCli.value = alvo.value;
+            else aviso(`Cliente "${ped.cliente}" não está na Cartilha de clientes. Cadastre-o e selecione-o aqui.`);
+        }
+
+        async function cobrarWhatsApp(cliente, parcela, saldo, dias, vencimento) {
+            const clientes = await fetchClientes();
+            const cli = clientes.find(c => c.nome === cliente);
+            let numero = String((cli && cli.whatsapp) || '').replace(/\D/g, '');
+            if (!numero) {
+                aviso('Este cliente não tem WhatsApp cadastrado. Cadastre o WhatsApp dele na aba Clientes do Guia ou na Cartilha de Clientes do painel.');
+                return;
+            }
+            if (numero.length <= 11) numero = '55' + numero;
+
+            const template = (await getConfig('template_cobranca')) || TEMPLATE_COBRANCA_PADRAO;
+            const msg = template
+                .replace(/\{cliente\}/g, cliente)
+                .replace(/\{parcela\}/g, parcela)
+                .replace(/\{valor\}/g, Number(saldo).toFixed(2).replace('.', ','))
+                .replace(/\{vencimento\}/g, fmtDataISO(vencimento))
+                .replace(/\{dias\}/g, dias);
+            window.open(`https://wa.me/${numero}?text=${encodeURIComponent(msg)}`, '_blank');
+        }
+
+        function alternarContrato(id) {
+            const card = Array.from(document.querySelectorAll('[data-cred]')).find(c => c.dataset.cred === id);
+            if (!card) return;
+            const corpo = card.querySelector('.corpo-cred');
+            const abrir = corpo.classList.contains('hidden');
+            corpo.classList.toggle('hidden', !abrir);
+            const ic = card.querySelector('[data-act="toggle-cred"] i');
+            ic.classList.toggle('fa-chevron-right', abrir); ic.classList.toggle('fa-chevron-down', !abrir);
+            credAberto[id] = abrir;
+        }
+
+        function carregarImagem(src) {
+            return new Promise((resolve) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => resolve(null); i.src = src; });
+        }
+
+        function credPreencherProdutos() {
+            const sel = document.getElementById('cred-prod-select');
+            if (!sel) return;
+            const termo = semAcento((document.getElementById('cred-prod-busca') || {}).value || '').trim();
+            const atual = sel.value;
+            const lista = products.filter(p => p.ativo !== false && (!termo || semAcento((p.nome || '') + ' ' + (p.categoria || '')).includes(termo)));
+            sel.innerHTML = '<option value="">Selecione o produto...</option>' + lista.map(p =>
+                `<option value="${esc(p.id)}">${esc(p.nome)} — ${fmtBRL(p.preco)} (estoque: ${esc(p.estoque_atual ?? 0)})</option>`).join('');
+            if (atual && lista.some(p => String(p.id) === atual)) sel.value = atual;
+        }
+
+        function credAddItem() {
+            const sel = document.getElementById('cred-prod-select');
+            const qtdEl = document.getElementById('cred-prod-qtd');
+            if (!sel.value) return aviso('Escolha um produto na lista.');
+            const qtd = parseInt(qtdEl.value) || 0;
+            if (qtd < 1) return aviso('Informe a quantidade.');
+            const p = products.find(x => String(x.id) === sel.value);
+            if (!p) return aviso('Produto não encontrado. Atualize a lista.');
+            const ja = credItens.find(i => String(i.id) === String(p.id));
+            if ((ja ? ja.qtd : 0) + qtd > Number(p.estoque_atual || 0)) {
+                return aviso(`Estoque insuficiente de "${p.nome}": só há ${p.estoque_atual || 0} em estoque.`);
+            }
+            if (ja) ja.qtd += qtd; else credItens.push({ id: p.id, nome: p.nome, preco: Number(p.preco || 0), qtd });
+            qtdEl.value = 1; sel.value = '';
+            credRenderItens();
+        }
+
+        function credRemoverItem(idx) { credItens.splice(idx, 1); credRenderItens(); }
+
+        function credRenderItens() {
+            const el = document.getElementById('cred-itens');
+            if (!el) return;
+            let total = 0;
+            el.innerHTML = credItens.length === 0
+                ? '<p class="text-[11px] text-gray-400">Nenhum produto adicionado ainda.</p>'
+                : credItens.map((i, idx) => {
+                    total += i.preco * i.qtd;
+                    return `<div class="flex items-center justify-between gap-2 bg-white border border-rosegold/20 rounded-lg px-3 py-1.5 text-xs">
+                        <span class="min-w-0 truncate"><b>${esc(i.qtd)}x</b> ${esc(i.nome)} <span class="text-gray-500">(${fmtBRL(i.preco)} un)</span></span>
+                        <span class="flex items-center gap-3 shrink-0"><b>${fmtBRL(i.preco * i.qtd)}</b>
+                        <button type="button" data-act="cred-rm" data-id="${idx}" class="text-red-500 hover:text-red-700" title="Remover"><i class="fa-solid fa-xmark"></i></button></span>
+                    </div>`;
+                }).join('');
+            document.getElementById('cred-valor').value = total > 0 ? total.toFixed(2) : '';
+        }
+
+        // ---------- específico do Guia ----------
+        async function carregarProdutos() {
+            const data = await db(sb.from('produtos').select('*').order('nome', { ascending: true }), 'Carregar produtos');
+            products = data || [];
+            credPreencherProdutos();
+        }
+
+        async function carregarResumo() {
+            const credList = await fetchCred();
+            let totalAberto = 0, totalAtrasado = 0;
+            const atrasadasArr = [];
+            const hoje = hojeISO();
+            credList.forEach(venda => {
+                venda.parcelas.forEach(p => {
+                    const saldo = Number(p.valorOriginal || p.valor || 0) - Number(p.valorPago || 0);
+                    if (saldo > 0) {
+                        totalAberto += saldo;
+                        if (p.vencimento && p.vencimento < hoje) {
+                            totalAtrasado += saldo;
+                            const dias = Math.round((new Date(hoje + 'T00:00:00') - new Date(p.vencimento + 'T00:00:00')) / 86400000);
+                            atrasadasArr.push({ cliente: venda.cliente, parcela: p.numero, saldo, vencimento: p.vencimento, diasAtraso: dias });
+                        }
+                    }
+                });
+            });
+            atrasadasArr.sort((a, b) => b.diasAtraso - a.diasAtraso);
+            setTxt('dash-total-aberto', fmtBRL(totalAberto));
+            setTxt('dash-total-atrasado', fmtBRL(totalAtrasado));
+            setTxt('atrasadas-badge', `${atrasadasArr.length} parcelas`);
+            document.getElementById('atrasadas-list').innerHTML = atrasadasArr.length === 0
+                ? '<p class="text-xs text-gray-400">Nenhuma conta atrasada no momento.</p>'
+                : atrasadasArr.map(item => {
+                    const critico = item.diasAtraso >= 5;
+                    return `
+                        <div class="${critico ? 'bg-red-100 border-red-300' : 'bg-red-50 border-red-200'} p-3 rounded-xl border text-xs space-y-2">
+                            <div>
+                                <b>${esc(item.cliente || 'Cliente')}</b> - Parc ${esc(item.parcela)} (${fmtBRL(item.saldo)})
+                                <br><span class="text-red-700 font-semibold">${item.diasAtraso} dias em atraso</span> (Venc: ${fmtDataISO(item.vencimento)})
+                                ${critico ? '<span class="bg-red-600 text-white px-2 py-0.5 rounded text-[10px] font-bold ml-1">+5 dias</span>' : ''}
+                            </div>
+                            <button type="button" data-act="cobrar" data-cliente="${esc(item.cliente || '')}" data-parcela="${esc(item.parcela)}" data-saldo="${item.saldo}" data-dias="${item.diasAtraso}" data-venc="${esc(item.vencimento)}" class="w-full bg-green-600 hover:bg-green-700 text-white py-2 rounded-lg font-semibold flex items-center justify-center gap-1.5">
+                                <i class="fa-brands fa-whatsapp text-sm"></i> Enviar cobrança
+                            </button>
+                        </div>`;
+                }).join('');
+        }
+
+        // busca de contratos por nome do cliente (só esconde/mostra os cartões)
+        function filtrarContratos() {
+            const t = semAcento(document.getElementById('contrato-busca').value).trim();
+            document.querySelectorAll('#crediario-list [data-cred]').forEach(c => {
+                const nome = semAcento(c.querySelector('[data-act="toggle-cred"]').textContent);
+                c.classList.toggle('hidden', !!t && !nome.includes(t));
+            });
+        }
+        const _loadCrediarioOriginal = loadCrediario;
+        loadCrediario = async function () { await _loadCrediarioOriginal(); filtrarContratos(); };
+
+        // ---------- clientes ----------
+        async function carregarClientes() {
+            clientesCache = await fetchClientes();
+            const sel = document.getElementById('cred-cliente');
+            const atual = sel.value;
+            sel.innerHTML = '<option value="">Selecione um cliente...</option>' + clientesCache.map(c => `<option value="${esc(c.nome)}" data-id="${esc(c.id)}">${esc(c.nome)}</option>`).join('');
+            if (atual) sel.value = atual;
+            renderClientes();
+        }
+        function renderClientes() {
+            const t = semAcento(document.getElementById('cli-busca').value).trim();
+            const lista = clientesCache.filter(c => !t || semAcento((c.nome || '') + ' ' + (c.whatsapp || '')).includes(t));
+            document.getElementById('clientes-list').innerHTML = lista.length === 0 ? '<p class="text-xs text-gray-400">Nenhum cliente encontrado.</p>' : lista.map(c => `
+                <div class="bg-creme p-3 rounded-xl border border-rosegold/20 text-xs flex justify-between items-center gap-2">
+                    <div class="min-w-0">
+                        <h4 class="font-bold uppercase truncate">${esc(c.nome)}</h4>
+                        <p class="text-gray-500 truncate">${esc(c.whatsapp || 'sem WhatsApp')}${c.endereco ? ' | ' + esc(c.endereco) : ''}</p>
+                    </div>
+                    <button type="button" data-act="edit-cli" data-id="${esc(c.id)}" class="text-blue-600 shrink-0 p-2" title="Editar"><i class="fa-solid fa-pen"></i></button>
+                </div>`).join('');
+        }
+        function editarCliente(id) {
+            const c = clientesCache.find(x => String(x.id) === String(id));
+            if (!c) return;
+            document.getElementById('cli-id').value = c.id;
+            document.getElementById('cli-nome').value = c.nome || '';
+            document.getElementById('cli-zap').value = c.whatsapp || '';
+            document.getElementById('cli-end').value = c.endereco || '';
+            document.getElementById('cli-titulo').innerHTML = '<i class="fa-solid fa-pen text-rosegold mr-2"></i>Editar cliente';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        function limparCliente() {
+            ['cli-id', 'cli-nome', 'cli-zap', 'cli-end'].forEach(i => document.getElementById(i).value = '');
+            document.getElementById('cli-titulo').innerHTML = '<i class="fa-solid fa-user-plus text-rosegold mr-2"></i>Cadastrar cliente';
+        }
+        async function salvarCliente(e) {
+            e.preventDefault();
+            const id = document.getElementById('cli-id').value;
+            const cliente = {
+                id: id || 'CLI-' + Date.now(),
+                nome: document.getElementById('cli-nome').value.trim(),
+                whatsapp: document.getElementById('cli-zap').value.trim(),
+                endereco: document.getElementById('cli-end').value.trim()
+            };
+            await seguro(async () => {
+                await db(sb.from('clientes').upsert([cliente]), 'Salvar cliente');
+                aviso(id ? 'Cliente atualizado!' : 'Cliente cadastrado!', 'ok');
+                limparCliente();
+                await carregarClientes();
+            });
+        }
+
+        // ---------- navegação ----------
+        function mostrarAba(nome) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.toggle('hidden', t.id !== 'tab-' + nome));
+            document.querySelectorAll('[data-aba]').forEach(b => b.classList.toggle('aba-ativa', b.dataset.aba === nome));
+            window.scrollTo({ top: 0 });
+            if (nome === 'resumo') seguro(carregarResumo);
+            if (nome === 'contratos') seguro(loadCrediario);
+            if (nome === 'venda') { seguro(credPreencherPedidos); seguro(carregarProdutos); }
+        }
+
+        // ---------- cliques nas listas (mesmas ações do painel) ----------
+        document.addEventListener('click', (e) => {
+            const el = e.target.closest('[data-act]');
+            if (!el) return;
+            const id = el.dataset.id;
+            const acoes = {
+                'toggle-cred': () => alternarContrato(id),
+                'baixar': () => baixarParcela(id, Number(el.dataset.p)),
+                'del-contrato': () => deleteContrato(id),
+                'recibo': () => enviarReciboCrediario(id),
+                'recibo-img': () => enviarReciboImagem(id),
+                'cred-rm': () => credRemoverItem(Number(id)),
+                'edit-cli': () => editarCliente(id),
+                'cobrar': () => cobrarWhatsApp(el.dataset.cliente, el.dataset.parcela, Number(el.dataset.saldo), Number(el.dataset.dias), el.dataset.venc)
+            };
+            if (acoes[el.dataset.act]) seguro(acoes[el.dataset.act]);
+        });
+
+        // ---------- login ----------
+        async function fazerLogin(e) {
+            e.preventDefault();
+            const erroEl = document.getElementById('login-erro');
+            const btn = document.getElementById('login-btn');
+            erroEl.classList.add('hidden');
+            btn.disabled = true; btn.textContent = 'Entrando...';
+            const { error } = await sb.auth.signInWithPassword({
+                email: loginParaEmail(document.getElementById('login-email').value),
+                password: document.getElementById('login-senha').value
+            });
+            btn.disabled = false; btn.textContent = 'Entrar';
+            if (error) { erroEl.textContent = 'Usuário ou senha inválidos.'; erroEl.classList.remove('hidden'); return; }
+            abrirGuia();
+        }
+        async function sairGuia() { await sb.auth.signOut(); location.reload(); }
+
+        let iniciado = false;
+        async function atualizarTudo(avisar) {
+            await seguro(async () => {
+                await Promise.all([carregarProdutos(), carregarClientes(), carregarResumo(), loadCrediario(), credPreencherPedidos()]);
+                if (avisar) aviso('Dados atualizados!', 'ok');
+            });
+        }
+        function abrirGuia() {
+            document.getElementById('login-overlay').classList.add('hidden');
+            document.getElementById('app').classList.remove('hidden');
+            if (iniciado) return;
+            iniciado = true;
+            mostrarAba('resumo');
+            atualizarTudo(false);
+            // o que for feito no painel (ou em outro aparelho) aparece aqui sozinho
+            let t = null;
+            const recarregar = () => { clearTimeout(t); t = setTimeout(() => { if (!document.hidden) atualizarTudo(false); }, 600); };
+            sb.channel('guia-sync')
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'crediario' }, recarregar)
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'produtos' }, recarregar)
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'clientes' }, recarregar)
+                .subscribe();
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) recarregar(); });
+        }
+
+        (async function iniciar() {
+            const { data } = await sb.auth.getSession();
+            if (data && data.session) abrirGuia(); else document.getElementById('login-overlay').classList.remove('hidden');
+        })();
+
+        function atualizarStatusInternet() { document.getElementById('offline').classList.toggle('hidden', navigator.onLine); }
+        window.addEventListener('online', atualizarStatusInternet); window.addEventListener('offline', atualizarStatusInternet);
+        atualizarStatusInternet();
+
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => navigator.serviceWorker.register('guia-sw.js').catch((err) => console.warn('Service worker não registrado:', err)));
+        }
+    </script>
+</body>
+</html>
