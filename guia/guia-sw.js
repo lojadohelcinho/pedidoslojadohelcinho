@@ -1,5 +1,5 @@
 // Service worker do Guia de Bolso: rede primeiro; sem internet usa a cópia guardada. Nunca guarda dados do Supabase.
-const VERSAO = 'helcinho-guia-v1';
+const VERSAO = 'helcinho-guia-v2';
 const ARQUIVOS = ['./', 'index.html', 'guia.webmanifest', '../logo-192.png', '../logo-512.png'];
 
 self.addEventListener('install', (event) => {
