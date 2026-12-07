@@ -163,7 +163,7 @@
             <div class="p-4 border-t border-rosegold/20 space-y-2">
                 <p id="sync-status" class="text-[11px] text-center font-semibold text-gray-400"><i class="fa-solid fa-circle text-[8px] mr-1"></i> Conectando...</p>
                 <p id="offline-status" class="hidden text-[11px] text-center font-semibold text-amber-600"><i class="fa-solid fa-wifi mr-1"></i> Sem internet: os dados não atualizam</p>
-                <p class="text-[10px] text-center text-gray-400">Versão v24 (aplicativo PWA)</p>
+                <p class="text-[10px] text-center text-gray-400">Versão v25 (aplicativo PWA)</p>
                 <button type="button" id="btn-alertas" onclick="alternarAlertas()" class="w-full bg-white border border-verdePetroleo text-verdePetroleo py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition">
                     <i class="fa-solid fa-bell"></i> <span id="btn-alertas-txt">Ativar alertas de pedido</span>
                 </button>
@@ -370,9 +370,9 @@
                         </div>
                         <div class="sm:col-span-2 bg-creme/60 border border-rosegold/20 rounded-xl p-3 space-y-3">
                             <label class="block text-xs font-semibold text-gray-500">Produtos vendidos (do estoque — a baixa é automática)</label>
-                            <input type="search" id="cred-prod-busca" oninput="credPreencherProdutos()" placeholder="Filtrar a lista de produtos..." class="w-full bg-white border border-rosegold/30 rounded-xl px-3 py-2 text-xs">
+                            <input type="search" id="cred-prod-busca" oninput="credPreencherProdutos()" placeholder="🔍 Pesquisar produto (nome ou categoria)..." autocomplete="off" class="w-full bg-white border border-rosegold/30 rounded-xl px-3 py-2 text-xs">
                             <div class="flex flex-col sm:flex-row gap-2">
-                                <select id="cred-prod-select" class="flex-1 min-w-0 bg-white border border-rosegold/30 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-verdePetroleo">
+                                <select id="cred-prod-select" onchange="this.size=1" class="flex-1 min-w-0 bg-white border border-rosegold/30 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-verdePetroleo">
                                     <option value="">Selecione o produto...</option>
                                 </select>
                                 <input type="number" id="cred-prod-qtd" min="1" value="1" class="w-full sm:w-20 bg-white border border-rosegold/30 rounded-xl px-3 py-2 text-sm" title="Quantidade">
@@ -2522,6 +2522,8 @@ Obrigado pela preferência!`;
             sel.innerHTML = '<option value="">Selecione o produto...</option>' + lista.map(p =>
                 `<option value="${esc(p.id)}">${esc(p.nome)} — ${fmtBRL(p.preco)} (estoque: ${esc(p.estoque_atual ?? 0)})</option>`).join('');
             if (atual && lista.some(p => String(p.id) === atual)) sel.value = atual;
+            // com texto digitado, mostra os resultados já abertos em lista (sem precisar tocar no seletor)
+            sel.size = termo && lista.length ? Math.min(6, lista.length + 1) : 1;
         }
 
         function credAddItem() {
