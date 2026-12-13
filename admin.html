@@ -38,6 +38,26 @@
     <style>
         /* Aplicativo instalado: respeita o recorte (notch) e a barra de gestos do celular */
         body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+    
+        /* ===== Tema v26: visual mais sóbrio e fino (mesmas cores e logotipo) ===== */
+        .rounded-2xl { border-radius: 12px !important; }
+        .rounded-xl { border-radius: 8px !important; }
+        .shadow-sm { box-shadow: none !important; }
+        #aside-painel h1 { font-weight: 600; letter-spacing: .03em; }
+        .tab-btn { font-size: 13px !important; font-weight: 500 !important; padding: .65rem .8rem !important; }
+        #menu-painel .tab-btn.bg-verdePetroleo { background: #E6F4F1 !important; color: #006D5B !important; box-shadow: none !important; font-weight: 700 !important; }
+        button.bg-verdePetroleo, a.bg-verdePetroleo { background-color: #006D5B; }
+        button.bg-verdePetroleo:hover, a.bg-verdePetroleo:hover { background-color: #004D40; }
+        /* barra de atalhos no celular */
+        .bb { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; display: flex; background: #fff; border-top: 1px solid rgba(212,155,133,.3); padding-bottom: env(safe-area-inset-bottom); }
+        .bb button { flex: 1 1 0; min-width: 0; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 10.5px; font-weight: 500; color: #7A5F58; background: none; border: 0; }
+        .bb button i { font-size: 17px; }
+        .bb button.ativo { color: #006D5B; font-weight: 700; }
+        @media (max-width: 767px) {
+            main { padding-bottom: 5.5rem !important; }
+            .acao-fixa { bottom: calc(4.75rem + env(safe-area-inset-bottom)) !important; }
+            #menu-painel { max-height: calc(100vh - 9rem) !important; }
+        }
     </style>
 </head>
 <body class="bg-creme text-marromCafe font-sans min-h-screen flex flex-col">
@@ -163,7 +183,7 @@
             <div class="p-4 border-t border-rosegold/20 space-y-2">
                 <p id="sync-status" class="text-[11px] text-center font-semibold text-gray-400"><i class="fa-solid fa-circle text-[8px] mr-1"></i> Conectando...</p>
                 <p id="offline-status" class="hidden text-[11px] text-center font-semibold text-amber-600"><i class="fa-solid fa-wifi mr-1"></i> Sem internet: os dados não atualizam</p>
-                <p class="text-[10px] text-center text-gray-400">Versão v25 (aplicativo PWA)</p>
+                <p class="text-[10px] text-center text-gray-400">Versão v26 (aplicativo PWA)</p>
                 <button type="button" id="btn-alertas" onclick="alternarAlertas()" class="w-full bg-white border border-verdePetroleo text-verdePetroleo py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition">
                     <i class="fa-solid fa-bell"></i> <span id="btn-alertas-txt">Ativar alertas de pedido</span>
                 </button>
@@ -231,7 +251,7 @@
                 </div>
 
                 <!-- Celular: fixo na base da tela. Computador: ao fim do conteúdo. -->
-                <div class="fixed left-4 right-4 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 md:static md:sticky md:bottom-3 md:pt-2">
+                <div class="acao-fixa fixed left-4 right-4 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 md:static md:sticky md:bottom-3 md:pt-2">
                     <a href="index.html?de=admin" class="w-full bg-marromCafe text-white py-3 px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 hover:bg-black transition shadow-lg">
                         <i class="fa-solid fa-store"></i> Ver a Loja Online
                     </a>
@@ -712,6 +732,15 @@
                 </div>
             </section>
         </main>
+
+        <!-- ATALHOS (só no celular) -->
+        <nav class="bb md:hidden" aria-label="Atalhos">
+            <button type="button" data-tab="dashboard" class="ativo" onclick="switchTab('dashboard')"><i class="fa-solid fa-chart-pie"></i><span>Início</span></button>
+            <button type="button" data-tab="pedidos" onclick="switchTab('pedidos')"><i class="fa-solid fa-bag-shopping"></i><span>Pedidos</span></button>
+            <button type="button" data-tab="crediario" onclick="switchTab('crediario')"><i class="fa-solid fa-credit-card"></i><span>Crediário</span></button>
+            <button type="button" data-tab="estoque" onclick="switchTab('estoque')"><i class="fa-solid fa-warehouse"></i><span>Estoque</span></button>
+            <button type="button" data-tab="mais" onclick="event.stopPropagation();alternarMenuPainel()"><i class="fa-solid fa-ellipsis"></i><span>Mais</span></button>
+        </nav>
     </div>
 
     <script>
@@ -1323,6 +1352,7 @@
             const targetBtn = document.getElementById(`btn-${tabId}`);
             if (targetTab) targetTab.classList.remove('hidden');
             if (targetBtn) targetBtn.className = "tab-btn w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold bg-verdePetroleo text-white transition shadow-sm";
+            document.querySelectorAll('.bb button[data-tab]').forEach(b => b.classList.toggle('ativo', b.dataset.tab === tabId));
 
             if (tabId === 'dashboard') seguro(loadDashboard);
             if (tabId === 'pedidos') seguro(loadPedidos);
