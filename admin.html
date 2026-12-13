@@ -152,7 +152,7 @@
                         <h1 class="font-bold text-sm tracking-tight text-marromCafe uppercase">Painel Admin</h1>
                         <p class="text-[10px] text-rosegold font-semibold">Gestão Comercial</p>
                     </div>
-                    <button type="button" id="btn-hamburguer" onclick="alternarMenuPainel()" aria-label="Abrir menu" aria-expanded="false" class="md:hidden ml-auto w-11 h-11 flex items-center justify-center text-verdePetroleo text-2xl rounded-xl hover:bg-rosegold/10 transition">
+                    <button type="button" id="btn-hamburguer" style="display:none" onclick="alternarMenuPainel()" aria-label="Abrir menu" aria-expanded="false" class="md:hidden ml-auto w-11 h-11 flex items-center justify-center text-verdePetroleo text-2xl rounded-xl hover:bg-rosegold/10 transition">
                         <i id="icone-hamburguer" class="fa-solid fa-bars"></i>
                     </button>
                 </div>
@@ -195,7 +195,7 @@
             <div class="p-4 border-t border-rosegold/20 space-y-2">
                 <p id="sync-status" class="text-[11px] text-center font-semibold text-gray-400"><i class="fa-solid fa-circle text-[8px] mr-1"></i> Conectando...</p>
                 <p id="offline-status" class="hidden text-[11px] text-center font-semibold text-amber-600"><i class="fa-solid fa-wifi mr-1"></i> Sem internet: os dados não atualizam</p>
-                <p class="text-[10px] text-center text-gray-400">Versão v27 (aplicativo PWA)</p>
+                <p class="text-[10px] text-center text-gray-400">Versão v28 (aplicativo PWA)</p>
                 <button type="button" id="btn-alertas" onclick="alternarAlertas()" class="w-full bg-white border border-verdePetroleo text-verdePetroleo py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition">
                     <i class="fa-solid fa-bell"></i> <span id="btn-alertas-txt">Ativar alertas de pedido</span>
                 </button>
@@ -781,7 +781,7 @@
             <button type="button" data-tab="pedidos" onclick="switchTab('pedidos')"><i class="fa-solid fa-bag-shopping"></i><span>Pedidos</span></button>
             <button type="button" data-tab="crediario" onclick="switchTab('crediario')"><i class="fa-solid fa-credit-card"></i><span>Crediário</span></button>
             <button type="button" data-tab="estoque" onclick="switchTab('estoque')"><i class="fa-solid fa-warehouse"></i><span>Estoque</span></button>
-            <button type="button" data-tab="mais" onclick="event.stopPropagation();alternarMenuPainel()"><i class="fa-solid fa-ellipsis"></i><span>Mais</span></button>
+            <button type="button" id="bb-menu" data-tab="mais" aria-label="Abrir menu" onclick="event.stopPropagation();alternarMenuPainel()"><i id="bb-menu-icone" class="fa-solid fa-bars"></i><span>Menu</span></button>
         </nav>
     </div>
 
@@ -1257,6 +1257,8 @@
             if (window.innerWidth < 768) m.classList.add('hidden');
             const b = document.getElementById('btn-hamburguer'); if (b) b.setAttribute('aria-expanded', 'false');
             const i = document.getElementById('icone-hamburguer'); if (i) i.className = 'fa-solid fa-bars';
+            const j = document.getElementById('bb-menu-icone'); if (j) j.className = 'fa-solid fa-bars';
+            const k = document.getElementById('bb-menu'); if (k) k.classList.remove('ativo');
         }
         function alternarMenuPainel() {
             const m = document.getElementById('menu-painel');
@@ -1264,6 +1266,8 @@
             m.classList.toggle('hidden', !abrir);
             document.getElementById('btn-hamburguer').setAttribute('aria-expanded', String(abrir));
             document.getElementById('icone-hamburguer').className = abrir ? 'fa-solid fa-xmark' : 'fa-solid fa-bars';
+            const j = document.getElementById('bb-menu-icone'); if (j) j.className = abrir ? 'fa-solid fa-xmark' : 'fa-solid fa-bars';
+            const k = document.getElementById('bb-menu'); if (k) k.classList.toggle('ativo', abrir);
         }
         document.addEventListener('click', (e) => {
             if (menuPainelAberto() && !e.target.closest('#aside-painel')) fecharMenuPainel();
