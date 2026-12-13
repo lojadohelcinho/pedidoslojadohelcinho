@@ -39,6 +39,18 @@
         /* Aplicativo instalado: respeita o recorte (notch) e a barra de gestos do celular */
         body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
     
+                /* ===== Início v27 ===== */
+        .pn { background:#fff; border:1px solid rgba(212,155,133,.3); border-radius:10px; }
+        .kpi { padding:14px 16px; display:flex; flex-direction:column; gap:6px; min-width:0; }
+        .kpi-l { font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:#7A5F58; font-weight:600; }
+        .kpi-v { font-size:22px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; line-height:1.1; }
+        .kpi-s { font-size:11.5px; color:#7A5F58; }
+        .btn-fino { height:34px; padding:0 14px; border:1px solid #E3CBC0; border-radius:6px; background:#fff; font-size:13px; font-weight:500; color:#3E2723; display:inline-flex; align-items:center; gap:8px; cursor:pointer; }
+        .btn-fino.verde { background:#006D5B; border-color:#006D5B; color:#fff; }
+        .barra-trilho { flex:1; min-width:0; height:8px; background:#F3E9E3; border-radius:2px; }
+        .barra-fill { height:8px; background:#008B74; border-radius:2px; }
+        .linha-d { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px 16px; border-top:1px solid #F3E9E3; }
+        .num { font-variant-numeric:tabular-nums; }
         /* ===== Tema v26: visual mais sóbrio e fino (mesmas cores e logotipo) ===== */
         .rounded-2xl { border-radius: 12px !important; }
         .rounded-xl { border-radius: 8px !important; }
@@ -183,7 +195,7 @@
             <div class="p-4 border-t border-rosegold/20 space-y-2">
                 <p id="sync-status" class="text-[11px] text-center font-semibold text-gray-400"><i class="fa-solid fa-circle text-[8px] mr-1"></i> Conectando...</p>
                 <p id="offline-status" class="hidden text-[11px] text-center font-semibold text-amber-600"><i class="fa-solid fa-wifi mr-1"></i> Sem internet: os dados não atualizam</p>
-                <p class="text-[10px] text-center text-gray-400">Versão v26 (aplicativo PWA)</p>
+                <p class="text-[10px] text-center text-gray-400">Versão v27 (aplicativo PWA)</p>
                 <button type="button" id="btn-alertas" onclick="alternarAlertas()" class="w-full bg-white border border-verdePetroleo text-verdePetroleo py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition">
                     <i class="fa-solid fa-bell"></i> <span id="btn-alertas-txt">Ativar alertas de pedido</span>
                 </button>
@@ -200,14 +212,19 @@
         <!-- CONTEÚDO PRINCIPAL -->
         <main class="flex-grow p-4 md:p-8 overflow-y-auto max-w-6xl">
             <!-- DASHBOARD -->
-            <section id="tab-dashboard" class="tab-content space-y-6 pb-20 md:pb-0">
+            <section id="tab-dashboard" class="tab-content space-y-4 pb-20 md:pb-0">
+                <div>
+                    <p id="dash-data" class="text-[11px] uppercase tracking-wider" style="color:#7A5F58"></p>
+                    <h2 class="text-xl font-bold">Visão geral</h2>
+                </div>
                 <!-- Controle da loja online: fechar/abrir e proteção automática -->
-                <div id="card-loja" class="bg-white px-4 py-3 rounded-2xl border border-rosegold/20 shadow-sm">
-                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <button type="button" id="btn-loja-alternar" onclick="alternarLoja()" class="text-white px-3 py-1.5 rounded-lg font-bold text-[10px] uppercase tracking-wide shadow transition flex items-center gap-1.5 bg-red-600 hover:bg-red-700">
+                <div id="card-loja" class="pn px-4 py-3">
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <span class="inline-flex items-center gap-2 text-[13px] font-semibold"><span id="loja-dot" class="inline-block w-2 h-2 rounded-full" style="background:#008B74"></span><span id="loja-pill">Loja aberta</span></span>
+                        <p id="loja-visitas" class="text-[11.5px]" style="color:#7A5F58"></p>
+                        <button type="button" id="btn-loja-alternar" onclick="alternarLoja()" class="btn-fino ml-auto">
                             <i class="fa-solid fa-lock"></i> <span id="btn-loja-texto">Fechar loja</span>
                         </button>
-                        <p id="loja-visitas" class="text-[11px] text-gray-500"></p>
                         <span id="loja-estado" class="hidden"></span>
                     </div>
                     <details class="mt-2 text-xs">
@@ -227,19 +244,44 @@
                     </details>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div class="bg-white p-5 rounded-2xl border border-rosegold/20 shadow-sm">
-                        <p class="text-xs text-gray-500 uppercase font-semibold">Total em Aberto (Crediário)</p>
-                        <h3 id="dash-total-aberto" class="text-2xl font-bold text-marromCafe mt-1">R$ 0,00</h3>
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="pn kpi">
+                        <span class="kpi-l">A receber no crediário</span>
+                        <h3 id="dash-total-aberto" class="kpi-v">R$ 0,00</h3>
+                        <span id="dash-sub-aberto" class="kpi-s">&nbsp;</span>
                     </div>
-                    <div class="bg-white p-5 rounded-2xl border border-rosegold/20 shadow-sm">
-                        <p class="text-xs text-red-600 uppercase font-semibold">Total Atrasado</p>
-                        <h3 id="dash-total-atrasado" class="text-2xl font-bold text-red-600 mt-1">R$ 0,00</h3>
+                    <div class="pn kpi">
+                        <span class="kpi-l">Em atraso</span>
+                        <h3 id="dash-total-atrasado" class="kpi-v">R$ 0,00</h3>
+                        <span id="dash-sub-atrasado" class="kpi-s">&nbsp;</span>
                     </div>
-                    <div class="bg-white p-5 rounded-2xl border border-rosegold/20 shadow-sm">
-                        <p class="text-xs text-emerald-600 uppercase font-semibold">Pedidos Novos do Site</p>
-                        <h3 id="dash-total-pedidos" class="text-2xl font-bold text-emerald-600 mt-1">0</h3>
+                    <div class="pn kpi">
+                        <span class="kpi-l">Pedidos novos do site</span>
+                        <h3 id="dash-total-pedidos" class="kpi-v">0</h3>
+                        <span id="dash-sub-pedidos" class="kpi-s">&nbsp;</span>
                     </div>
+                    <div class="pn kpi">
+                        <span class="kpi-l">Estoque</span>
+                        <h3 id="dash-estoque-total" class="kpi-v">—</h3>
+                        <span id="dash-sub-estoque" class="kpi-s">&nbsp;</span>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap gap-3 items-stretch">
+                    <div class="pn p-4 space-y-3" style="flex:2 1 300px;min-width:0">
+                        <h2 class="text-sm font-semibold">Recebimentos previstos por mês</h2>
+                        <div id="dash-meses" class="space-y-2.5"></div>
+                        <div class="flex justify-between text-[12.5px] pt-3" style="border-top:1px solid #F1E4DD"><span style="color:#7A5F58">Total a receber</span><b id="dash-meses-total" class="num">R$ 0,00</b></div>
+                    </div>
+                    <div class="pn" style="flex:1 1 260px;min-width:0">
+                        <h2 class="text-sm font-semibold p-4 pb-3">Pedidos recentes</h2>
+                        <div id="dash-pedidos-recentes"></div>
+                    </div>
+                </div>
+
+                <div class="pn">
+                    <h2 class="text-sm font-semibold p-4 pb-3">Próximos vencimentos</h2>
+                    <div id="dash-vencimentos"></div>
                 </div>
 
                 <div class="bg-white p-6 rounded-2xl border border-red-200 shadow-sm space-y-4">
@@ -1757,7 +1799,9 @@
                 + (noLimite2 ? ' <b class="text-amber-600">· fechada automaticamente</b>' : '');
             document.getElementById('btn-loja-texto').textContent = lojaAberta ? 'Fechar loja' : 'Abrir loja';
             const b = document.getElementById('btn-loja-alternar');
-            b.className = 'text-white px-3 py-1.5 rounded-lg font-bold text-[10px] uppercase tracking-wide shadow transition flex items-center gap-1.5 ' + (lojaAberta ? 'bg-red-600 hover:bg-red-700' : 'bg-verdePetroleo hover:bg-verdeHover');
+            b.className = 'btn-fino ml-auto' + (lojaAberta ? '' : ' verde');
+            document.getElementById('loja-pill').textContent = lojaAberta ? 'Loja aberta' : 'Loja fechada';
+            document.getElementById('loja-dot').style.background = lojaAberta ? '#008B74' : '#B91C1C';
             b.querySelector('i').className = 'fa-solid ' + (lojaAberta ? 'fa-lock' : 'fa-lock-open');
             document.getElementById('loja-aviso').value = aviso_ || '';
             document.getElementById('loja-limite').value = lim || '';
@@ -1779,6 +1823,75 @@
                 aviso('Configuração da loja salva!', 'ok');
                 await carregarEstadoLoja();
             });
+        }
+
+        // ---------- Início v27: indicadores, gráfico e listas (só leitura, não altera dados) ----------
+        let _estoqueResumo = { t: 0, total: 0, sem: 0, baixo: 0 };
+        const MESES_ABREV = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+        async function renderPainelInicio(credList, pedidos, hoje, totalAbertoGeral, totalAtrasadoGeral, nAtrasadas) {
+            setTxt('dash-data', new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));
+
+            const abertas = [];
+            const contratos = new Set(), clientes = new Set();
+            credList.forEach(v => v.parcelas.forEach(p => {
+                const saldo = Number(p.valorOriginal || p.valor || 0) - Number(p.valorPago || 0);
+                if (saldo > 0.005) {
+                    abertas.push({ cliente: v.cliente, parcela: p.numero, saldo, venc: String(p.vencimento || '') });
+                    contratos.add(v.id); clientes.add(v.cliente_id || v.cliente);
+                }
+            }));
+            setTxt('dash-sub-aberto', `${contratos.size} contrato(s) · ${clientes.size} cliente(s)`);
+            const subAt = document.getElementById('dash-sub-atrasado');
+            if (subAt) { subAt.textContent = nAtrasadas ? `${nAtrasadas} parcela(s) vencida(s)` : 'Nenhuma parcela vencida'; subAt.style.color = nAtrasadas ? '#B91C1C' : '#00705D'; }
+            document.getElementById('dash-total-atrasado').style.color = nAtrasadas ? '#B91C1C' : '';
+
+            const emAberto = pedidos.filter(p => p.status !== 'Entregue' && p.status !== 'Cancelado');
+            setTxt('dash-sub-pedidos', `${emAberto.length} em andamento · ${fmtBRL(emAberto.reduce((t, p) => t + p.valorTotal, 0))}`);
+
+            // recebimentos por mês
+            const porMes = {};
+            abertas.forEach(p => { const k = p.venc.slice(0, 7); if (k) porMes[k] = (porMes[k] || 0) + p.saldo; });
+            const chaves = Object.keys(porMes).sort().slice(0, 6);
+            const max = Math.max(1, ...chaves.map(k => porMes[k]));
+            const elM = document.getElementById('dash-meses');
+            elM.innerHTML = chaves.length ? chaves.map(k => {
+                const [a, m] = k.split('-');
+                return `<div class="flex items-center gap-3"><span class="text-xs shrink-0" style="width:56px;color:#7A5F58">${MESES_ABREV[Number(m) - 1]}/${a.slice(2)}</span>
+                    <div class="barra-trilho"><div class="barra-fill" style="width:${Math.round(porMes[k] / max * 100)}%"></div></div>
+                    <span class="num text-xs font-semibold text-right shrink-0" style="width:84px">${fmtBRL(porMes[k])}</span></div>`;
+            }).join('') : '<p class="text-xs" style="color:#7A5F58">Nada a receber no momento.</p>';
+            setTxt('dash-meses-total', fmtBRL(totalAbertoGeral));
+
+            // pedidos recentes
+            const cor = { Novo: '#8A5A00', Confirmado: '#00705D', Entregue: '#7A5F58', Cancelado: '#B91C1C' };
+            const elP = document.getElementById('dash-pedidos-recentes');
+            elP.innerHTML = pedidos.length ? pedidos.slice(0, 3).map(p => {
+                const dia = String(p.data || '').split(' às')[0];
+                return `<div class="linha-d"><div class="min-w-0"><p class="text-[13px] font-semibold truncate">${esc(p.id)} · ${esc(p.cliente || 'Cliente')}</p>
+                    <p class="text-[11.5px]" style="color:#7A5F58">${esc(dia)} · ${esc(p.formaPagamento || '')} · <b style="color:${cor[p.status] || '#3E2723'}">${esc(p.status)}</b></p></div>
+                    <span class="num text-[13px] font-semibold whitespace-nowrap">${fmtBRL(p.valorTotal)}</span></div>`;
+            }).join('') : '<p class="text-xs px-4 pb-4" style="color:#7A5F58">Nenhum pedido ainda.</p>';
+
+            // próximos vencimentos
+            const prox = abertas.filter(p => p.venc && p.venc >= hoje).sort((a, b) => a.venc.localeCompare(b.venc)).slice(0, 5);
+            document.getElementById('dash-vencimentos').innerHTML = prox.length ? prox.map(p =>
+                `<div class="linha-d"><div class="min-w-0"><p class="text-[13px] font-semibold truncate">${esc(p.cliente || 'Cliente')}</p>
+                    <p class="num text-[11.5px]" style="color:#7A5F58">${fmtDataISO(p.venc)} · parcela ${esc(p.parcela)}</p></div>
+                    <span class="num text-[13px] font-semibold whitespace-nowrap">${fmtBRL(p.saldo)}</span></div>`).join('')
+                : '<p class="text-xs px-4 pb-4" style="color:#7A5F58">Nenhum vencimento futuro.</p>';
+
+            // estoque (colunas leves; guardado por 5 minutos para não gastar tráfego à toa)
+            try {
+                if (Date.now() - _estoqueResumo.t > 300000) {
+                    let lista = products;
+                    if (!lista.length) lista = (await sb.from('produtos').select('estoque_atual')).data || [];
+                    _estoqueResumo = { t: Date.now(), total: lista.length,
+                        sem: lista.filter(x => Number(x.estoque_atual || 0) <= 0).length,
+                        baixo: lista.filter(x => { const e = Number(x.estoque_atual || 0); return e > 0 && e <= 3; }).length };
+                }
+                setTxt('dash-estoque-total', `${_estoqueResumo.total} produtos`);
+                setTxt('dash-sub-estoque', `${_estoqueResumo.sem} sem estoque · ${_estoqueResumo.baixo} baixo`);
+            } catch (e) { console.warn('Resumo de estoque:', e); }
         }
 
         async function loadDashboard() {
@@ -1828,6 +1941,9 @@
                             </button>
                         </div>`;
                 }).join('');
+
+            try { await renderPainelInicio(credList, pedidos, hoje, totalAberto, totalAtrasado, atrasadasArr.length); }
+            catch (e) { console.warn('Painel Início:', e); }
         }
 
         async function cobrarWhatsApp(cliente, parcela, saldo, dias, vencimento) {
