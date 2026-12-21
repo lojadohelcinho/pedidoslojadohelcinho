@@ -1245,5 +1245,76 @@
         verificarAdmin();
         iniciarLoja();
     </script>
+
+    <!-- ============ Decoração de Natal (temporária) ============
+         Aparece sozinha de NAT_INI até NAT_FIM (horário de Brasília) e depois some sozinha.
+         Não usa arquivos externos nem mexe em produtos, pedidos ou banco de dados.
+         Para testar fora do período: abra a loja com ?natal=1  |  para esconder: ?natal=0
+         No próximo Natal, basta trocar as duas datas abaixo. -->
+    <script>
+    (function () {
+        var NAT_INI = '2026-12-21', NAT_FIM = '2026-12-30';
+        try {
+            var q = new URLSearchParams(location.search).get('natal');
+            var ligado;
+            if (q === '1') ligado = true;
+            else if (q === '0') ligado = false;
+            else {
+                var hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); // AAAA-MM-DD
+                ligado = hoje >= NAT_INI && hoje <= NAT_FIM;
+            }
+            if (!ligado) return;
+
+            var css = document.createElement('style');
+            css.textContent =
+                '.nat-topo{width:100%;position:relative;z-index:30;pointer-events:none}' +
+                '.nat-faixa{background:#006D5B;color:#FDF9F5;text-align:center;font:600 12px/1 "Plus Jakarta Sans",system-ui,sans-serif;letter-spacing:.06em;padding:8px 10px;display:flex;align-items:center;justify-content:center;gap:8px}' +
+                '.nat-faixa svg{width:11px;height:11px;fill:#E9C99B;flex:none}' +
+                '.nat-luzes{position:relative;display:flex;justify-content:space-between;padding:0 6px;height:22px;overflow:hidden}' +
+                '.nat-luzes:before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:#3E2723;opacity:.55}' +
+                '.nat-luzes i{display:block;width:8px;height:12px;margin-top:2px;border-radius:50% 50% 55% 55%;animation:nat-pisca 2.4s ease-in-out infinite}' +
+                '.nat-luzes i:nth-child(4n+1){background:#D49B85;box-shadow:0 0 7px 1px rgba(212,155,133,.8)}' +
+                '.nat-luzes i:nth-child(4n+2){background:#008B74;box-shadow:0 0 7px 1px rgba(0,139,116,.7);animation-delay:.6s}' +
+                '.nat-luzes i:nth-child(4n+3){background:#E9C99B;box-shadow:0 0 7px 1px rgba(233,201,155,.85);animation-delay:1.2s}' +
+                '.nat-luzes i:nth-child(4n+4){background:#C0564B;box-shadow:0 0 7px 1px rgba(192,86,75,.7);animation-delay:1.8s}' +
+                '.nat-brilho{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:45;overflow:hidden}' +
+                '.nat-brilho b{position:absolute;top:-12px;border-radius:50%;opacity:0;animation:nat-cai linear infinite}' +
+                '@keyframes nat-pisca{0%,100%{opacity:.45}50%{opacity:1}}' +
+                '@keyframes nat-cai{0%{transform:translate3d(0,0,0);opacity:0}10%{opacity:.75}85%{opacity:.6}100%{transform:translate3d(var(--nat-x),105vh,0);opacity:0}}' +
+                '@media (prefers-reduced-motion:reduce){.nat-luzes i{animation:none;opacity:.9}.nat-brilho{display:none}}';
+            document.head.appendChild(css);
+
+            var topo = document.createElement('div');
+            topo.className = 'nat-topo';
+            topo.setAttribute('aria-hidden', 'true');
+            var estrela = '<svg viewBox="0 0 24 24"><path d="M12 1l2.9 7.1L22 9.2l-5.6 4.9L18 22l-6-3.9L6 22l1.6-7.9L2 9.2l7.1-1.1z"/></svg>';
+            var luzes = '';
+            for (var i = 0; i < 26; i++) luzes += '<i></i>';
+            topo.innerHTML = '<div class="nat-faixa">' + estrela + '<span>Feliz Natal! Boas Festas da Loja do Helcinho</span>' + estrela + '</div><div class="nat-luzes">' + luzes + '</div>';
+            document.body.insertBefore(topo, document.body.firstChild);
+
+            // brilhos dourados caindo devagar (poucos, para não pesar no celular)
+            var reduz = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (!reduz) {
+                var cores = ['rgba(212,155,133,.9)', 'rgba(233,201,155,.95)', 'rgba(0,139,116,.55)'];
+                var campo = document.createElement('div');
+                campo.className = 'nat-brilho';
+                campo.setAttribute('aria-hidden', 'true');
+                var html = '';
+                for (var k = 0; k < 14; k++) {
+                    var t = 4 + (k % 4) * 1.5;                 // tamanho 4 a 8 px
+                    var esq = (k * 7.3 + (k % 3) * 11) % 100;   // posição horizontal em %
+                    var dur = 11 + (k % 5) * 2.5;               // 11 a 21 s
+                    var atr = -((k * 1.9) % dur);               // começam já espalhados
+                    var dx = ((k % 2) ? 1 : -1) * (12 + (k % 4) * 9);
+                    html += '<b style="left:' + esq.toFixed(1) + '%;width:' + t + 'px;height:' + t + 'px;background:' + cores[k % 3] +
+                            ';animation-duration:' + dur + 's;animation-delay:' + atr.toFixed(1) + 's;--nat-x:' + dx + 'px"></b>';
+                }
+                campo.innerHTML = html;
+                document.body.appendChild(campo);
+            }
+        } catch (e) { /* a decoração nunca pode atrapalhar a loja */ }
+    })();
+    </script>
 </body>
 </html>
