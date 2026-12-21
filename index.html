@@ -16,6 +16,17 @@
     <meta property="og:url" content="https://lojadohelcinho.github.io/pedidoslojadohelcinho/index.html">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        // Se o estilo não chegou (sinal fraco, bloqueador, economia de dados), avisa e oferece recarregar
+        // em vez de mostrar a página "crua". Só roda se o Tailwind realmente não carregou.
+        window.addEventListener('load', function () {
+            if (window.tailwind) return;
+            var b = document.createElement('div');
+            b.setAttribute('style', 'position:fixed;left:0;right:0;top:0;z-index:99999;background:#3E2723;color:#fff;font:14px/1.4 sans-serif;padding:10px 12px;text-align:center');
+            b.innerHTML = 'A página não carregou por completo. <button type="button" style="margin-left:6px;padding:4px 12px;border:0;border-radius:8px;background:#D49B85;color:#3E2723;font-weight:700" onclick="location.reload()">Recarregar</button>';
+            document.body.appendChild(b);
+        });
+    </script>
     <!-- FontAwesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Google Fonts -->
@@ -42,6 +53,10 @@
         }
     </script>
     <style>
+        /* Rede de segurança: se o Tailwind (link externo) não carregar no aparelho do cliente,
+           os blocos escondidos (aviso de loja fechada, faixa do admin, menus) continuam escondidos.
+           Com o Tailwind carregado, esta regra não muda nada (o dele vem depois e manda). */
+        .hidden { display: none; }
         .campo { width: 100%; background: #FDF9F5; border: 1px solid rgba(212,155,133,.35); border-radius: .75rem; padding: .6rem .8rem; font-size: .875rem; outline: none; }
         .campo:focus { border-color: #008B74; box-shadow: 0 0 0 3px rgba(0,139,116,.12); }
         .forma-opcao:has(input:checked) { border-color: #008B74; background: rgba(0,139,116,.08); box-shadow: 0 0 0 2px rgba(0,139,116,.15); }
