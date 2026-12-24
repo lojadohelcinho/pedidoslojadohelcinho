@@ -1285,6 +1285,7 @@
             const acoes = {
                 'del-pedido': () => deletePedido(id),
                 'edit-prod': () => editProduct(id),
+                'insta-prod': () => { if (window.estudioAbrir) window.estudioAbrir(id); },
                 'del-prod': () => deleteProduct(id),
                 'edit-cli': () => editClient(id),
                 'del-cli': () => deleteClient(id),
@@ -2166,6 +2167,7 @@
                         </div>
                     </div>
                     <div class="flex gap-2 shrink-0">
+                        <button type="button" data-act="insta-prod" data-id="${esc(p.id)}" aria-label="Publicar no Instagram" class="px-3 py-1.5 rounded-lg text-white" style="background:linear-gradient(45deg,#F9A03F,#E1306C,#833AB4)"><i class="fa-brands fa-instagram"></i></button>
                         <button type="button" data-act="edit-prod" data-id="${esc(p.id)}" class="bg-blue-100 text-blue-700 px-3 py-1.5 rounded-lg font-semibold hover:bg-blue-200"><i class="fa-solid fa-pen"></i> Editar</button>
                         <button type="button" data-act="del-prod" data-id="${esc(p.id)}" class="bg-red-100 text-red-600 px-3 py-1.5 rounded-lg hover:bg-red-200"><i class="fa-solid fa-trash"></i></button>
                     </div>
@@ -3332,6 +3334,501 @@ Obrigado pela preferência!`;
         garantiaLista();
         desenhaProdutos();
     } catch (err) { if (window.console) console.warn('Seletor bonito desativado:', err); }
+})();
+</script>
+<script>
+// =====================================================================
+// MINI ESTÚDIO DO INSTAGRAM (só no painel admin)
+// Monta uma arte (post 4:5 ou stories 9:16) com a foto do produto e textos
+// arrastáveis, gera a imagem e abre o compartilhamento do celular.
+// Não altera nenhum dado: só lê o produto. Se algo falhar, o painel segue igual.
+// =====================================================================
+(function () {
+    try {
+        var W = 1080;
+        var FONTES = [
+            { id: 'moderna', nome: 'Moderna', fam: "'Plus Jakarta Sans',system-ui,sans-serif" },
+            { id: 'elegante', nome: 'Elegante', fam: "'Playfair Display',Georgia,serif" },
+            { id: 'manuscrita', nome: 'Manuscrita', fam: "'Dancing Script','Brush Script MT',cursive" }
+        ];
+        var CORES = [['Branco', '#FFFFFF'], ['Marrom', '#3E2723'], ['Verde', '#006D5B'], ['Rosé', '#D49B85'], ['Dourado', '#E9C99B'], ['Vermelho', '#C0564B'], ['Preto', '#000000']];
+        var FUNDOS = ['nenhum', 'escuro', 'claro'];
+        var FUNDO_COR = [null, 'rgba(43,31,28,.78)', 'rgba(255,255,255,.88)'];
+        var GRAD = ['#F6E3D8', '#EBC3AF', '#DDA68E'];
+        var GRAD_CSS = 'linear-gradient(165deg,' + GRAD[0] + ' 0%,' + GRAD[1] + ' 55%,' + GRAD[2] + ' 100%)';
+        var est = null, pendenteProd = null, el = {}, montado = false, fontesCarregadas = false, empilhou = false;
+
+        function E(s) { return typeof esc === 'function' ? esc(s) : String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+        function BRL(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); }
+        function fonteDe(t) { for (var i = 0; i < FONTES.length; i++) if (FONTES[i].id === t.fonte) return FONTES[i]; return FONTES[0]; }
+        function corTexto(t) { return (t.fundo === 2 && t.cor === '#FFFFFF') ? '#3E2723' : t.cor; }
+        function padDe(t) { return t.fundo ? [14, 40] : [6, 14]; }
+        function altura() { return est.formato === 'stories' ? 1920 : 1350; }
+        function fotosDe(p) {
+            var l = (Array.isArray(p.imagens) && p.imagens.length) ? p.imagens : (p.imagem ? [p.imagem] : []);
+            return l.filter(function (s) { return s && String(s).indexOf('unsplash.com') < 0; });
+        }
+        function linkProduto(p) { return location.origin + location.pathname.replace(/[^\/]*$/, '') + '?produto=' + encodeURIComponent(p.id); }
+        function legendaPadrao(p) {
+            return p.nome + '\n' + BRL(p.preco) + '\n\nPeça pelo WhatsApp ou veja na loja: ' + linkProduto(p) + '\n(link da loja também na bio)';
+        }
+
+        // ---------- estilos ----------
+        var CSS = '' +
+        '#est,#est *{box-sizing:border-box}' +
+        '#est{position:fixed;left:0;top:0;right:0;bottom:0;z-index:100000;background:#2B1F1C;display:none;flex-direction:column;font-family:"Plus Jakarta Sans",system-ui,sans-serif;color:#3E2723;-webkit-tap-highlight-color:transparent}' +
+        '#est button{font-family:inherit;cursor:pointer}' +
+        '#est .est-topo{flex:none;height:56px;display:flex;align-items:center;gap:8px;padding:0 8px;color:#fff}' +
+        '#est .est-voltar{width:44px;height:44px;border:0;background:transparent;color:#fff;font-size:22px}' +
+        '#est .est-seg{flex:1;display:flex;justify-content:center}' +
+        '#est .est-seg>div{display:flex;gap:4px;background:rgba(255,255,255,.12);border-radius:999px;padding:3px}' +
+        '#est .est-seg button{min-height:36px;padding:0 14px;border-radius:999px;border:0;font-size:13px;font-weight:700;background:transparent;color:#fff}' +
+        '#est .est-seg button.on{background:#fff;color:#2B1F1C}' +
+        '#est .est-fotobtn{min-height:44px;padding:0 8px;border:0;background:transparent;color:#fff;font-size:13px;font-weight:700}' +
+        '#est .est-area{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:6px}' +
+        '#est .est-box{position:relative;overflow:hidden;border-radius:6px;box-shadow:0 6px 24px rgba(0,0,0,.45);touch-action:none;flex:none}' +
+        '#est .est-stage{position:absolute;left:0;top:0;width:1080px;transform-origin:0 0;overflow:hidden}' +
+        '#est .est-foto{position:absolute;left:0;top:0;right:0;bottom:0;background-repeat:no-repeat;background-position:center}' +
+        '#est .est-t{position:absolute;transform:translate(-50%,-50%);width:max-content;max-width:92%;text-align:center;white-space:pre-wrap;overflow-wrap:break-word;line-height:1.15;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}' +
+        '#est .est-painel{flex:none;background:#fff;padding:10px 12px 8px;display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow-y:auto}' +
+        '#est .est-linha{flex:none;display:flex;gap:8px;align-items:center}' +
+        '#est .est-txt{flex:1;min-width:0;height:44px;min-height:44px;resize:none;border:1px solid #006D5B;border-radius:10px;background:#FDF9F5;padding:10px 12px;font-size:16px;line-height:1.25;color:#3E2723;font-family:inherit}' +
+        '#est .est-ico{flex:none;width:44px;height:44px;border-radius:10px;border:1px solid rgba(185,28,28,.4);background:#fff;color:#B91C1C;display:flex;align-items:center;justify-content:center}' +
+        '#est .est-rolagem{flex:none;display:flex;gap:8px;overflow-x:auto;align-items:center;padding:2px 0}' +
+        '#est .est-rolagem::-webkit-scrollbar{display:none}' +
+        '#est .est-chip{flex:none;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid rgba(212,155,133,.6);background:#fff;color:#3E2723;font-size:16px;font-weight:700}' +
+        '#est .est-chip.on{border:2px solid #006D5B;background:#E6F4F1}' +
+        '#est .est-cor{flex:none;width:34px;height:34px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.18);padding:0}' +
+        '#est .est-cor.on{border:3px solid #006D5B}' +
+        '#est .est-cor-livre{position:relative;overflow:hidden;background:conic-gradient(red,yellow,lime,aqua,blue,magenta,red)}' +
+        '#est .est-cor-livre input{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}' +
+        '#est .est-btn2{flex:1;height:40px;border-radius:10px;border:1px solid rgba(212,155,133,.6);background:#fff;font-size:14px;font-weight:700;color:#3E2723}' +
+        '#est .est-btn2.on{border:2px solid #006D5B;background:#E6F4F1}' +
+        '#est .est-mm{flex:none;width:40px;height:40px;border-radius:10px;border:1px solid rgba(212,155,133,.6);background:#fff;font-size:18px;font-weight:700;color:#3E2723}' +
+        '#est .est-dica{flex:none;border-radius:12px;background:#FDF9F5;border:1px dashed rgba(212,155,133,.7);padding:14px;font-size:13px;line-height:1.5;color:#7A6A64;text-align:center}' +
+        '#est .est-acoes{flex:none;background:#fff;border-top:1px solid rgba(212,155,133,.35);padding:8px 12px calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center}' +
+        '#est .est-acoes button{min-height:48px;border-radius:12px;font-size:14px;font-weight:700;padding:0 14px;flex:none}' +
+        '#est .est-b-add{border:1px solid #3E2723;background:#fff;color:#3E2723;font-weight:800}' +
+        '#est .est-b-sal{border:1px solid #006D5B;background:#fff;color:#006D5B}' +
+        '#est .est-b-ig{flex:1!important;border:0;background:#3E2723;color:#fff;display:flex;align-items:center;justify-content:center;gap:8px}' +
+        '.est-igico{width:22px;height:22px;border-radius:7px;background:linear-gradient(45deg,#F9A03F,#E1306C,#833AB4);display:inline-flex;align-items:center;justify-content:center;flex:none}' +
+        '#est .est-folha{position:absolute;left:0;top:0;right:0;bottom:0;display:none;flex-direction:column;justify-content:flex-end;background:rgba(43,31,28,.6);z-index:5}' +
+        '#est .est-painelsheet{background:#fff;border-radius:18px 18px 0 0;padding:14px 14px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;max-height:88vh;overflow-y:auto}' +
+        '#est .est-fh{display:flex;align-items:center;gap:10px}' +
+        '#est .est-fh h2{flex:1;margin:0;font-size:17px;font-weight:800}' +
+        '#est .est-fx{width:40px;height:40px;border-radius:50%;border:1px solid rgba(212,155,133,.5);background:#fff;font-size:20px;color:#3E2723}' +
+        '#est .est-rot{font-size:12px;font-weight:700;color:#7A6A64}' +
+        '#est .est-leg{width:100%;min-height:150px;border-radius:12px;background:#FDF9F5;border:1px solid rgba(212,155,133,.4);padding:10px 12px;font-size:13px;line-height:1.5;color:#3E2723;font-family:inherit;resize:vertical}' +
+        '#est .est-cp{flex:1;min-height:48px;border-radius:12px;border:1px solid #006D5B;background:#fff;color:#006D5B;font-size:14px;font-weight:700}' +
+        '#est .est-cp.on{background:#E6F4F1}' +
+        '#est .est-peq{font-size:12px;line-height:1.5;color:#7A6A64}' +
+        '#est .est-env{min-height:52px;border-radius:12px;border:0;background:#3E2723;color:#fff;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:10px}' +
+        '#est .est-thumbs{display:flex;gap:8px;overflow-x:auto;padding:2px 0}' +
+        '#est .est-thumb{flex:none;width:72px;height:72px;border-radius:10px;border:2px solid transparent;padding:0;overflow:hidden;background:#fff}' +
+        '#est .est-thumb.on{border-color:#006D5B}' +
+        '#est .est-thumb img{width:100%;height:100%;object-fit:cover;display:block}' +
+        '#est .est-toast{position:absolute;left:14px;right:14px;bottom:8px;background:#fff;color:#3E2723;border-radius:12px;padding:10px 12px;font-size:12px;font-weight:600;text-align:center;line-height:1.4;display:none;z-index:9}' +
+        '#est-escolha{position:fixed;left:0;top:0;right:0;bottom:0;z-index:100001;background:rgba(62,39,35,.5);display:none;flex-direction:column;justify-content:flex-end;font-family:"Plus Jakarta Sans",system-ui,sans-serif;color:#3E2723}' +
+        '#est-escolha *{box-sizing:border-box;font-family:inherit}' +
+        '#est-escolha .est-painelsheet{background:#fff;border-radius:18px 18px 0 0;padding:16px 14px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}' +
+        '#est-escolha .est-fh{display:flex;align-items:center;gap:10px}' +
+        '#est-escolha .est-fh h2{flex:1;margin:0;font-size:17px;font-weight:800}' +
+        '#est-escolha .est-fx{width:40px;height:40px;border-radius:50%;border:1px solid rgba(212,155,133,.5);background:#fff;font-size:20px;color:#3E2723;cursor:pointer}' +
+        '#est-escolha .est-op{min-height:76px;border-radius:14px;border:1px solid rgba(212,155,133,.5);background:#FDF9F5;padding:10px 14px;display:flex;align-items:center;gap:14px;text-align:left;cursor:pointer;color:#3E2723}' +
+        '#est-escolha .est-op strong{font-size:16px;display:block}' +
+        '#est-escolha .est-op small{font-size:12px;color:#7A6A64;display:block;margin-top:3px}' +
+        '#est-cartao{background:#fff;border:1px solid rgba(212,155,133,.35);border-radius:16px;padding:12px;display:none;flex-direction:column;gap:12px;font-family:inherit;color:#3E2723}' +
+        '#est-cartao .ec-ok{border-radius:12px;background:#E6F4F1;border:1px solid #006D5B;padding:10px 12px;font-size:14px;font-weight:700;color:#006D5B;display:flex;align-items:center;gap:8px}' +
+        '#est-cartao .ec-ok button{margin-left:auto;border:0;background:transparent;font-size:20px;color:#006D5B;width:32px;height:32px;cursor:pointer}' +
+        '#est-cartao .ec-prod{display:flex;gap:12px;align-items:center}' +
+        '#est-cartao .ec-img{flex:none;width:80px;height:80px;border-radius:12px;background:#F3DCCF;object-fit:contain}' +
+        '#est-cartao .ec-btn{min-height:52px;border-radius:12px;border:0;background:#3E2723;color:#fff;font-size:15px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px}';
+
+        function estilo() {
+            var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+        }
+        function carregaFontes() {
+            if (fontesCarregadas) return; fontesCarregadas = true;
+            var l = document.createElement('link'); l.rel = 'stylesheet';
+            l.href = 'https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Playfair+Display:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;700;800&display=swap';
+            document.head.appendChild(l);
+        }
+        var pFontes = null;
+        function garanteFontes() {
+            if (pFontes) return pFontes;
+            var ps = [];
+            FONTES.forEach(function (f) { [500, 800].forEach(function (w) { try { ps.push(document.fonts.load(w + ' 40px ' + f.fam, 'AaBbÇçãõ0123456789')); } catch (x) {} }); });
+            pFontes = Promise.race([Promise.all(ps).catch(function () {}), new Promise(function (r) { setTimeout(r, 2500); })]);
+            return pFontes;
+        }
+
+        // ---------- montagem do overlay (uma vez) ----------
+        var CHEV_IG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/></svg>';
+        function monta() {
+            if (montado) return; montado = true;
+            estilo();
+            var esc2 = document.createElement('div'); esc2.id = 'est-escolha';
+            esc2.innerHTML = '<div class="est-painelsheet" role="dialog" aria-modal="true"><div class="est-fh"><h2>Publicar no Instagram</h2><button type="button" class="est-fx" data-e="esc-x" aria-label="Fechar">&times;</button></div>' +
+                '<span style="font-size:13px;color:#7A6A64">Como você quer publicar?</span>' +
+                '<button type="button" class="est-op" data-e="esc-post"><span style="flex:none;width:40px;height:50px;border-radius:6px;border:2px solid #3E2723"></span><span><strong>Post do feed</strong><small>Foto vertical 4:5 (1080 × 1350)</small></span></button>' +
+                '<button type="button" class="est-op" data-e="esc-stories"><span style="flex:none;width:32px;height:56px;border-radius:6px;border:2px solid #3E2723"></span><span><strong>Stories</strong><small>Tela cheia 9:16 (1080 × 1920)</small></span></button></div>';
+            document.body.appendChild(esc2); el.escolha = esc2;
+            var fontesHtml = FONTES.map(function (f) { return '<button type="button" class="est-chip" data-e="fonte" data-v="' + f.id + '" style="font-family:' + f.fam + '">' + f.nome + '</button>'; }).join('');
+            var coresHtml = CORES.map(function (c) { return '<button type="button" class="est-cor" data-e="cor" data-v="' + c[1] + '" aria-label="' + c[0] + '" style="background:' + c[1] + '"></button>'; }).join('');
+            var o = document.createElement('div'); o.id = 'est'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
+            o.innerHTML =
+                '<div class="est-topo"><button type="button" class="est-voltar" data-e="voltar" aria-label="Voltar">&larr;</button>' +
+                '<div class="est-seg"><div><button type="button" data-e="fmt" data-v="post">Post 4:5</button><button type="button" data-e="fmt" data-v="stories">Stories 9:16</button></div></div>' +
+                '<button type="button" class="est-fotobtn" data-e="foto">Foto</button></div>' +
+                '<div class="est-area"><div class="est-box"><div class="est-stage"><div class="est-foto"></div></div></div><div class="est-toast" role="status"></div></div>' +
+                '<div class="est-painel">' +
+                  '<div class="est-dica" data-g="semsel">Toque em um texto da arte para editar, ou arraste para mudar de lugar.</div>' +
+                  '<div class="est-linha" data-g="sel"><textarea class="est-txt" rows="1" aria-label="Texto" data-e="texto"></textarea><button type="button" class="est-ico" data-e="apagar" aria-label="Apagar texto"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B91C1C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div>' +
+                  '<div class="est-rolagem" data-g="sel">' + fontesHtml + '</div>' +
+                  '<div class="est-rolagem" data-g="sel">' + coresHtml + '<span class="est-cor est-cor-livre" aria-label="Escolher outra cor"><input type="color" data-e="corlivre" value="#ffffff" aria-label="Escolher outra cor"></span></div>' +
+                  '<div class="est-linha" data-g="sel"><button type="button" class="est-btn2" data-e="neg">Negrito</button><button type="button" class="est-btn2" data-e="fundo">Fundo: nenhum</button></div>' +
+                  '<div class="est-linha" data-g="sel"><span class="est-rot">Tamanho</span><button type="button" class="est-mm" data-e="menos" aria-label="Diminuir letra">&minus;</button><input type="range" min="30" max="220" step="2" value="80" data-e="tam" aria-label="Tamanho do texto" style="flex:1;min-width:0;accent-color:#006D5B"><button type="button" class="est-mm" data-e="mais" aria-label="Aumentar letra">+</button></div>' +
+                '</div>' +
+                '<div class="est-acoes"><button type="button" class="est-b-add" data-e="add">Aa + Texto</button><button type="button" class="est-b-sal" data-e="salvar">Salvar</button><button type="button" class="est-b-ig" data-e="insta"><span class="est-igico">' + CHEV_IG + '</span>Instagram</button></div>' +
+                // folha: legenda e link
+                '<div class="est-folha" data-f="insta"><div class="est-painelsheet"><div class="est-fh"><h2>Antes de enviar</h2><button type="button" class="est-fx" data-e="fecha-folha" aria-label="Fechar">&times;</button></div>' +
+                  '<span class="est-rot">LEGENDA PRONTA (você pode editar)</span><textarea class="est-leg" data-e="leg" aria-label="Legenda"></textarea>' +
+                  '<div class="est-linha"><button type="button" class="est-cp" data-e="cp-leg">Copiar legenda</button><button type="button" class="est-cp" data-e="cp-link">Copiar link</button></div>' +
+                  '<span class="est-peq" data-r="dica"></span>' +
+                  '<button type="button" class="est-env" data-e="enviar"><span class="est-igico">' + CHEV_IG + '</span>Enviar imagem para o Instagram</button></div></div>' +
+                // folha: foto
+                '<div class="est-folha" data-f="foto"><div class="est-painelsheet"><div class="est-fh"><h2>Foto da arte</h2><button type="button" class="est-fx" data-e="fecha-folha" aria-label="Fechar">&times;</button></div>' +
+                  '<div class="est-thumbs" data-r="thumbs"></div>' +
+                  '<button type="button" class="est-cp" data-e="galeria">Escolher da galeria ou câmera</button>' +
+                  '<span class="est-rot">AJUSTE DA FOTO</span>' +
+                  '<div class="est-linha"><button type="button" class="est-btn2" data-e="aj" data-v="preencher">Preencher (corta)</button><button type="button" class="est-btn2" data-e="aj" data-v="inteira">Inteira</button></div>' +
+                  '<button type="button" class="est-cp" data-e="semfoto">Sem foto (só cor de fundo)</button>' +
+                  '<input type="file" accept="image/*" data-e="arquivo" style="display:none"></div></div>';
+            document.body.appendChild(o);
+            el.o = o; el.area = o.querySelector('.est-area'); el.box = o.querySelector('.est-box'); el.stage = o.querySelector('.est-stage');
+            el.foto = o.querySelector('.est-foto'); el.toast = o.querySelector('.est-toast'); el.txt = o.querySelector('[data-e="texto"]');
+            el.tam = o.querySelector('[data-e="tam"]'); el.leg = o.querySelector('[data-e="leg"]');
+            el.fInsta = o.querySelector('[data-f="insta"]'); el.fFoto = o.querySelector('[data-f="foto"]');
+            el.arquivo = o.querySelector('[data-e="arquivo"]');
+
+            o.addEventListener('click', onClick);
+            esc2.addEventListener('click', onClick);
+            el.txt.addEventListener('input', function () { var t = atual(); if (!t) return; t.text = el.txt.value; pinta(t); });
+            el.tam.addEventListener('input', function () { var t = atual(); if (!t) return; t.size = Number(el.tam.value); pinta(t); });
+            o.querySelector('[data-e="corlivre"]').addEventListener('input', function (e) { var t = atual(); if (!t) return; t.cor = e.target.value; pinta(t); painel(); });
+            el.leg.addEventListener('input', function () { est.legenda = el.leg.value; });
+            el.arquivo.addEventListener('change', function () { var f = el.arquivo.files && el.arquivo.files[0]; el.arquivo.value = ''; if (f) carregaFoto(f).then(function (ok) { if (ok) { fecha('foto'); } }); });
+            el.box.addEventListener('pointerdown', function (e) { if (e.target.closest && e.target.closest('.est-t')) return; seleciona(null); });
+            document.addEventListener('pointermove', function (e) {
+                if (!est || !est.drag) return; var d = est.drag, t = achar(d.id); if (!t) return;
+                t.x = Math.max(4, Math.min(96, d.ox + (e.clientX - d.sx) / d.w * 100));
+                t.y = Math.max(3, Math.min(97, d.oy + (e.clientY - d.sy) / d.h * 100));
+                t._el.style.left = t.x + '%'; t._el.style.top = t.y + '%';
+            });
+            var solta = function () { if (est) est.drag = null; };
+            document.addEventListener('pointerup', solta); document.addEventListener('pointercancel', solta);
+            window.addEventListener('resize', function () { if (est) ajusta(); });
+            if (window.ResizeObserver) { try { new ResizeObserver(function () { if (est && est.formato) ajusta(); }).observe(el.area); } catch (x) {} }
+            window.addEventListener('popstate', function () { if (est && el.o.style.display === 'flex') fechaEstudio(true); });
+        }
+
+        // ---------- estado e desenho ----------
+        function achar(id) { for (var i = 0; i < est.textos.length; i++) if (est.textos[i].id === id) return est.textos[i]; return null; }
+        function atual() { return est && est.sel != null ? achar(est.sel) : null; }
+        function textosIniciais(p, stories) {
+            return [
+                { id: 1, text: p.nome, x: 50, y: stories ? 17 : 10, size: 70, cor: '#FFFFFF', fonte: 'moderna', neg: true, fundo: 1 },
+                { id: 2, text: BRL(p.preco), x: 50, y: stories ? 82 : 90, size: 104, cor: '#FFFFFF', fonte: 'moderna', neg: true, fundo: 1 }
+            ];
+        }
+        function estiloTexto(t) {
+            var f = fonteDe(t), pd = padDe(t), ativo = est && t.id === est.sel;
+            return 'left:' + t.x + '%;top:' + t.y + '%;font-size:' + t.size + 'px;font-family:' + f.fam + ';font-weight:' + (t.neg ? 800 : 500) + ';color:' + corTexto(t) +
+                ';background:' + (FUNDO_COR[t.fundo] || 'transparent') + ';padding:' + pd[0] + 'px ' + pd[1] + 'px;border-radius:' + (t.fundo ? 36 : 12) + 'px;' +
+                'outline:' + (ativo ? '5px dashed rgba(255,255,255,.95)' : '5px dashed transparent') + ';outline-offset:10px;box-shadow:' + (ativo ? '0 0 0 12px rgba(0,109,91,.6)' : 'none');
+        }
+        function pinta(t) {
+            if (!t._el) {
+                var d = document.createElement('div'); d.className = 'est-t'; d.setAttribute('data-id', t.id);
+                d.addEventListener('pointerdown', function (e) {
+                    e.stopPropagation(); e.preventDefault();
+                    var r = el.box.getBoundingClientRect();
+                    try { d.setPointerCapture(e.pointerId); } catch (x) {}
+                    est.drag = { id: t.id, sx: e.clientX, sy: e.clientY, ox: t.x, oy: t.y, w: r.width, h: r.height };
+                    seleciona(t.id);
+                });
+                el.stage.appendChild(d); t._el = d;
+            }
+            t._el.style.cssText = estiloTexto(t);
+            t._el.textContent = t.text === '' ? '\u00A0' : t.text;
+        }
+        function pintaTodos() {
+            Array.prototype.forEach.call(el.stage.querySelectorAll('.est-t'), function (d) {
+                if (!est.textos.some(function (t) { return t._el === d; })) d.remove();
+            });
+            est.textos.forEach(pinta);
+        }
+        function seleciona(id) { est.sel = id; pintaTodos(); painel(); }
+        function painel() {
+            var t = atual();
+            Array.prototype.forEach.call(el.o.querySelectorAll('[data-g="sel"]'), function (n) { n.style.display = t ? (n.classList.contains('est-rolagem') || n.classList.contains('est-linha') ? 'flex' : 'block') : 'none'; });
+            el.o.querySelector('[data-g="semsel"]').style.display = t ? 'none' : 'block';
+            Array.prototype.forEach.call(el.o.querySelectorAll('[data-e="fmt"]'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === est.formato); });
+            if (!t) return;
+            if (el.txt.value !== t.text) el.txt.value = t.text;
+            if (Number(el.tam.value) !== t.size) el.tam.value = t.size;
+            Array.prototype.forEach.call(el.o.querySelectorAll('[data-e="fonte"]'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === t.fonte); });
+            Array.prototype.forEach.call(el.o.querySelectorAll('[data-e="cor"]'), function (b) { b.classList.toggle('on', b.getAttribute('data-v').toLowerCase() === String(t.cor).toLowerCase()); });
+            el.o.querySelector('[data-e="neg"]').classList.toggle('on', !!t.neg);
+            el.o.querySelector('[data-e="fundo"]').textContent = 'Fundo: ' + FUNDOS[t.fundo];
+        }
+        function atualizaFoto() {
+            var f = el.foto;
+            f.style.background = '';
+            f.style.backgroundRepeat = 'no-repeat'; f.style.backgroundPosition = 'center';
+            f.style.backgroundImage = est.fotoUrl ? 'url("' + est.fotoUrl + '")' : 'none';
+            f.style.backgroundSize = est.ajuste === 'preencher' ? 'cover' : 'contain';
+            el.stage.style.background = GRAD_CSS;
+            Array.prototype.forEach.call(el.o.querySelectorAll('[data-e="aj"]'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === est.ajuste); });
+        }
+        function ajusta() {
+            var H = altura(), r = el.area.getBoundingClientRect();
+            var aw = Math.max(50, r.width - 12), ah = Math.max(50, r.height - 12);
+            var k = Math.min(aw / W, ah / H);
+            el.box.style.width = Math.round(W * k) + 'px'; el.box.style.height = Math.round(H * k) + 'px';
+            el.stage.style.height = H + 'px'; el.stage.style.transform = 'scale(' + k + ')';
+            est.k = k;
+        }
+        function toast(msg) {
+            el.toast.textContent = msg; el.toast.style.display = 'block';
+            clearTimeout(toast._t); toast._t = setTimeout(function () { el.toast.style.display = 'none'; }, 4200);
+        }
+        function abre(nome) { el.o.querySelector('[data-f="' + nome + '"]').style.display = 'flex'; }
+        function fecha(nome) { el.o.querySelector('[data-f="' + nome + '"]').style.display = 'none'; }
+        function fechaFolhas() { fecha('insta'); fecha('foto'); }
+
+        // ---------- foto ----------
+        function carregaFoto(fonte) {
+            return Promise.resolve().then(function () {
+                if (fonte instanceof Blob) return fonte;
+                return fetch(fonte, { mode: 'cors' }).then(function (r) { if (!r.ok) throw new Error('http'); return r.blob(); });
+            }).then(function (blob) {
+                var url = URL.createObjectURL(blob), im = new Image();
+                return new Promise(function (res, rej) { im.onload = res; im.onerror = rej; im.src = url; }).then(function () {
+                    if (est.fotoUrl) URL.revokeObjectURL(est.fotoUrl);
+                    est.fotoUrl = url; est.img = im; est.fonteFoto = (typeof fonte === 'string') ? fonte : null;
+                    atualizaFoto(); renderThumbs(); return true;
+                });
+            }).catch(function () {
+                toast('Não consegui carregar essa foto. Toque em Foto e escolha da galeria.'); return false;
+            });
+        }
+        function renderThumbs() {
+            var box = el.o.querySelector('[data-r="thumbs"]');
+            box.innerHTML = est.fotos.map(function (u, i) {
+                return '<button type="button" class="est-thumb' + (est.fonteFoto === u ? ' on' : '') + '" data-e="thumb" data-i="' + i + '" aria-label="Foto ' + (i + 1) + '"><img src="' + E(u) + '" alt=""></button>';
+            }).join('') || '<span class="est-peq">Este produto ainda não tem foto cadastrada.</span>';
+        }
+
+        // ---------- exportar ----------
+        function quebra(ctx, texto, maxW) {
+            var saida = [], paras = String(texto).split('\n');
+            paras.forEach(function (p) {
+                var palavras = p.split(' '), linha = '';
+                palavras.forEach(function (w) {
+                    var teste = linha === '' ? w : linha + ' ' + w;
+                    if (ctx.measureText(teste).width <= maxW || linha === '') {
+                        if (linha === '' && ctx.measureText(w).width > maxW) {
+                            var pedaco = '';
+                            for (var i = 0; i < w.length; i++) {
+                                if (ctx.measureText(pedaco + w[i]).width > maxW && pedaco) { saida.push(pedaco); pedaco = ''; }
+                                pedaco += w[i];
+                            }
+                            linha = pedaco;
+                        } else linha = teste;
+                    } else { saida.push(linha); linha = w; }
+                });
+                saida.push(linha);
+            });
+            return { linhas: saida, paragrafos: paras.length };
+        }
+        function rrect(ctx, x, y, w, h, r) {
+            r = Math.min(r, w / 2, h / 2); ctx.beginPath();
+            ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+            ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+        }
+        function desenha() {
+            var H = altura(), c = document.createElement('canvas'); c.width = W; c.height = H;
+            var ctx = c.getContext('2d');
+            var a = 165 * Math.PI / 180, dx = Math.sin(a), dy = -Math.cos(a), len = Math.abs(W * dx) + Math.abs(H * dy);
+            var g = ctx.createLinearGradient(W / 2 - dx * len / 2, H / 2 - dy * len / 2, W / 2 + dx * len / 2, H / 2 + dy * len / 2);
+            g.addColorStop(0, GRAD[0]); g.addColorStop(0.55, GRAD[1]); g.addColorStop(1, GRAD[2]);
+            ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+            if (est.img) {
+                var iw = est.img.naturalWidth, ih = est.img.naturalHeight;
+                var s = est.ajuste === 'preencher' ? Math.max(W / iw, H / ih) : Math.min(W / iw, H / ih);
+                ctx.drawImage(est.img, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
+            }
+            est.textos.forEach(function (t) {
+                var f = fonteDe(t), pd = padDe(t), size = t.size;
+                ctx.font = (t.neg ? 800 : 500) + ' ' + size + 'px ' + f.fam; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+                var maxBox = W * 0.92, inner = maxBox - pd[1] * 2;
+                var q = quebra(ctx, t.text === '' ? ' ' : t.text, inner), lin = q.linhas;
+                var maxL = 0; lin.forEach(function (l) { maxL = Math.max(maxL, ctx.measureText(l).width); });
+                var boxW = lin.length > q.paragrafos ? maxBox : Math.min(maxBox, maxL + pd[1] * 2);
+                var lh = size * 1.15, boxH = lin.length * lh + pd[0] * 2;
+                var cx = t.x / 100 * W, cy = t.y / 100 * H, left = cx - boxW / 2, top = cy - boxH / 2;
+                if (t.fundo) { ctx.fillStyle = FUNDO_COR[t.fundo]; rrect(ctx, left, top, boxW, boxH, 36); ctx.fill(); }
+                ctx.fillStyle = corTexto(t);
+                var m = ctx.measureText('Mg'), asc = m.fontBoundingBoxAscent, desc = m.fontBoundingBoxDescent, tem = typeof asc === 'number' && typeof desc === 'number';
+                lin.forEach(function (l, i) {
+                    var lt = top + pd[0] + i * lh;
+                    ctx.textBaseline = tem ? 'alphabetic' : 'middle';
+                    ctx.fillText(l, cx, tem ? lt + (lh - (asc + desc)) / 2 + asc : lt + lh / 2);
+                });
+            });
+            return c;
+        }
+        function gerarBlob() {
+            return garanteFontes().then(function () {
+                var c = desenha();
+                return new Promise(function (res, rej) { c.toBlob(function (b) { b ? res(b) : rej(new Error('vazio')); }, 'image/png'); });
+            });
+        }
+        function nomeArquivo() {
+            var base = String(est.p.nome || 'produto').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'produto';
+            return 'helcinho-' + base + '-' + (est.formato === 'stories' ? 'stories' : 'post') + '.png';
+        }
+        function baixar(blob) {
+            var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nomeArquivo();
+            document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+        }
+        function copiar(txt) {
+            if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(txt).then(function () { return true; }, function () { return copiaVelha(txt); });
+            return Promise.resolve(copiaVelha(txt));
+        }
+        function copiaVelha(txt) {
+            try { var ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); var ok = document.execCommand('copy'); ta.remove(); return ok; } catch (x) { return false; }
+        }
+        function enviar() {
+            toast('Gerando a imagem...');
+            gerarBlob().then(function (blob) {
+                var arq = new File([blob], nomeArquivo(), { type: 'image/png' });
+                if (navigator.canShare && navigator.canShare({ files: [arq] }) && navigator.share) {
+                    return navigator.share({ files: [arq] }).catch(function (e) { if (e && e.name === 'AbortError') return; baixar(blob); toast('Não consegui abrir o compartilhamento. A imagem foi salva no celular: abra o Instagram e escolha ela na galeria.'); });
+                }
+                baixar(blob); toast('Este aparelho não abre o compartilhamento direto. A imagem foi salva no celular: abra o Instagram e escolha ela na galeria.');
+            }).catch(function () { toast('Não consegui gerar a imagem. Tente de novo.'); });
+        }
+
+        // ---------- cliques ----------
+        function onClick(e) {
+            if (e.target === el.escolha) { el.escolha.style.display = 'none'; return; }
+            if (e.target.classList && e.target.classList.contains('est-folha')) { fechaFolhas(); return; }
+            var b = e.target.closest ? e.target.closest('[data-e]') : null; if (!b) return;
+            var a = b.getAttribute('data-e'), v = b.getAttribute('data-v'), t = atual();
+            if (a === 'esc-x') { el.escolha.style.display = 'none'; return; }
+            if (a === 'esc-post') { el.escolha.style.display = 'none'; abreEstudio(pendenteProd, 'post'); return; }
+            if (a === 'esc-stories') { el.escolha.style.display = 'none'; abreEstudio(pendenteProd, 'stories'); return; }
+            if (!est) return;
+            if (a === 'voltar') return fechaEstudio();
+            if (a === 'fmt') { est.formato = v; if (!est.ajusteManual) est.ajuste = v === 'stories' ? 'inteira' : 'preencher'; atualizaFoto(); ajusta(); painel(); return; }
+            if (a === 'foto') { renderThumbs(); atualizaFoto(); abre('foto'); return; }
+            if (a === 'fecha-folha') return fechaFolhas();
+            if (a === 'thumb') { carregaFoto(est.fotos[Number(b.getAttribute('data-i'))]).then(function (ok) { if (ok) fecha('foto'); }); return; }
+            if (a === 'galeria') { el.arquivo.click(); return; }
+            if (a === 'semfoto') { if (est.fotoUrl) URL.revokeObjectURL(est.fotoUrl); est.fotoUrl = null; est.img = null; est.fonteFoto = null; atualizaFoto(); renderThumbs(); fecha('foto'); return; }
+            if (a === 'aj') { est.ajuste = v; est.ajusteManual = true; atualizaFoto(); return; }
+            if (a === 'add') { var id = est.nextId++; est.textos.push({ id: id, text: 'Seu texto', x: 50, y: 50, size: 90, cor: '#FFFFFF', fonte: 'moderna', neg: true, fundo: 1 }); seleciona(id); return; }
+            if (a === 'salvar') { gerarBlob().then(function (bl) { baixar(bl); toast('Imagem salva no celular (pasta Downloads).'); }).catch(function () { toast('Não consegui gerar a imagem.'); }); return; }
+            if (a === 'insta') { if (est.legenda == null) est.legenda = legendaPadrao(est.p); el.leg.value = est.legenda; el.o.querySelector('[data-r="dica"]').textContent = est.formato === 'stories' ? 'No Stories: abra o Instagram, toque no adesivo "Link" e cole o link copiado.' : 'No post: cole a legenda ao publicar. O link na legenda não é clicável, por isso a legenda manda ir pelo link da bio.'; var c1 = el.o.querySelector('[data-e="cp-leg"]'), c2 = el.o.querySelector('[data-e="cp-link"]'); c1.textContent = 'Copiar legenda'; c2.textContent = 'Copiar link'; c1.classList.remove('on'); c2.classList.remove('on'); abre('insta'); return; }
+            if (a === 'cp-leg') { copiar(el.leg.value).then(function (ok) { b.textContent = ok ? '✓ Legenda copiada' : 'Não deu para copiar'; b.classList.toggle('on', !!ok); }); return; }
+            if (a === 'cp-link') { copiar(linkProduto(est.p)).then(function (ok) { b.textContent = ok ? '✓ Link copiado' : 'Não deu para copiar'; b.classList.toggle('on', !!ok); }); return; }
+            if (a === 'enviar') { enviar(); return; }
+            if (!t) return;
+            if (a === 'fonte') { t.fonte = v; pinta(t); painel(); }
+            else if (a === 'cor') { t.cor = v; pinta(t); painel(); }
+            else if (a === 'neg') { t.neg = !t.neg; pinta(t); painel(); }
+            else if (a === 'fundo') { t.fundo = (t.fundo + 1) % 3; pinta(t); painel(); }
+            else if (a === 'menos') { t.size = Math.max(30, t.size - 8); pinta(t); painel(); }
+            else if (a === 'mais') { t.size = Math.min(220, t.size + 8); pinta(t); painel(); }
+            else if (a === 'apagar') { est.textos = est.textos.filter(function (x) { return x !== t; }); est.sel = null; pintaTodos(); painel(); }
+        }
+
+        // ---------- abrir / fechar ----------
+        function abreEstudio(p, formato) {
+            monta(); carregaFontes();
+            est = { p: p, formato: formato, ajuste: formato === 'stories' ? 'inteira' : 'preencher', ajusteManual: false, textos: textosIniciais(p, formato === 'stories'), sel: null,
+                nextId: 3, img: null, fotoUrl: null, fonteFoto: null, fotos: fotosDe(p), legenda: null, drag: null, k: 1 };
+            el.stage.querySelectorAll('.est-t').forEach(function (n) { n.remove(); });
+            el.o.style.display = 'flex'; document.body.style.overflow = 'hidden';
+            fechaFolhas(); el.toast.style.display = 'none';
+            atualizaFoto(); ajusta(); pintaTodos(); painel();
+            try { history.pushState({ est: 1 }, ''); empilhou = true; } catch (x) { empilhou = false; }
+            if (est.fotos.length) carregaFoto(est.fotos[0]); else toast('Este produto ainda não tem foto. Toque em Foto para escolher da galeria.');
+            requestAnimationFrame(ajusta);
+        }
+        function fechaEstudio(veioDoPopstate) {
+            if (!est) return;
+            if (el.o.style.display !== 'flex') return;
+            el.o.style.display = 'none'; document.body.style.overflow = '';
+            if (est.fotoUrl) { try { URL.revokeObjectURL(est.fotoUrl); } catch (x) {} }
+            est = null;
+            if (!veioDoPopstate && empilhou) { empilhou = false; try { history.back(); } catch (x) {} }
+            empilhou = false;
+        }
+        window.estudioAbrir = function (id) {
+            try {
+                var p = (typeof products !== 'undefined' ? products : []).filter(function (x) { return String(x.id) === String(id); })[0];
+                if (!p) return;
+                monta();
+                pendenteProd = p;
+                el.escolha.style.display = 'flex';
+            } catch (x) { console.error(x); }
+        };
+
+        // ---------- cartão "produto cadastrado" ----------
+        function mostraCartao(p, atualizado) {
+            monta();
+            var c = document.getElementById('est-cartao');
+            if (!c) {
+                var sec = document.getElementById('tab-produtos'); if (!sec) return;
+                var primeiro = sec.firstElementChild; c = document.createElement('div'); c.id = 'est-cartao';
+                if (primeiro && primeiro.nextSibling) sec.insertBefore(c, primeiro.nextSibling); else sec.appendChild(c);
+                c.addEventListener('click', function (e) {
+                    if (e.target.closest('[data-c="x"]')) { c.style.display = 'none'; return; }
+                    if (e.target.closest('[data-c="ig"]')) window.estudioAbrir(c.getAttribute('data-id'));
+                });
+            }
+            var f = fotosDe(p)[0];
+            c.setAttribute('data-id', p.id);
+            c.innerHTML = '<div class="ec-ok"><span>✓ ' + (atualizado ? 'Produto atualizado!' : 'Produto cadastrado com sucesso!') + '</span><button type="button" data-c="x" aria-label="Fechar">&times;</button></div>' +
+                '<div class="ec-prod">' + (f ? '<img class="ec-img" src="' + E(f) + '" alt="">' : '<div class="ec-img"></div>') +
+                '<div style="min-width:0"><div style="font-size:11px;font-weight:700;letter-spacing:.05em;color:#B9775F;text-transform:uppercase">' + E(p.categoria || '') + '</div>' +
+                '<div style="font-size:16px;font-weight:800;line-height:1.2">' + E(p.nome) + '</div><div style="font-size:18px;font-weight:800">' + BRL(p.preco) + '</div></div></div>' +
+                '<button type="button" class="ec-btn" data-c="ig"><span class="est-igico" style="width:26px;height:26px;border-radius:8px">' + CHEV_IG + '</span>Publicar no Instagram</button>' +
+                '<span style="font-size:12px;color:#7A6A64;line-height:1.5">Monte a arte com a foto do produto e os textos, depois envie direto para o Instagram.</span>';
+            c.style.display = 'flex';
+            try { c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (x) {}
+        }
+        if (typeof window.saveProduct === 'function') {
+            var orig = window.saveProduct;
+            window.saveProduct = function (e) {
+                var antes = {}, editId = '';
+                try { (products || []).forEach(function (p) { antes[String(p.id)] = 1; }); editId = (document.getElementById('product-id') || {}).value || ''; } catch (x) {}
+                var r = orig.apply(this, arguments);
+                Promise.resolve(r).then(function () {
+                    try {
+                        var alvo = null, atualizado = false;
+                        if (editId) { if ((document.getElementById('product-id') || {}).value === '') { alvo = products.filter(function (p) { return String(p.id) === String(editId); })[0]; atualizado = true; } }
+                        else alvo = products.filter(function (p) { return !antes[String(p.id)]; })[0];
+                        if (alvo) mostraCartao(alvo, atualizado);
+                    } catch (x) { console.error(x); }
+                });
+                return r;
+            };
+        }
+    } catch (err) { console.error('Mini estúdio indisponível:', err); }
 })();
 </script>
 </body>
