@@ -374,7 +374,25 @@
             <img id="lightbox-img" src="" alt="" class="max-h-[78vh] max-w-full object-contain rounded-2xl bg-white shadow-2xl">
             <figcaption id="lightbox-legenda" class="text-white text-sm font-semibold uppercase tracking-wide text-center"></figcaption>
             <div id="zoom-pontos" class="flex items-center gap-2"></div>
+            <div id="zoom-acoes" style="display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px"></div>
         </figure>
+    </div>
+
+    <!-- Compartilhar produto (estilos inline para funcionar mesmo se o CSS externo falhar) -->
+    <div id="share-sheet" role="dialog" aria-modal="true" aria-label="Compartilhar produto" style="display:none;position:fixed;inset:0;z-index:80;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.55)" onclick="fecharCompartilhar()">
+        <div style="width:100%;max-width:480px;background:#fff;border-radius:18px 18px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom));box-sizing:border-box;display:flex;flex-direction:column;gap:10px" onclick="event.stopPropagation()">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                <div style="min-width:0">
+                    <div style="font-size:16px;font-weight:800;color:#3E2723">Compartilhar produto</div>
+                    <div id="share-nome" style="font-size:12px;color:#7A6A64;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
+                </div>
+                <button type="button" onclick="fecharCompartilhar()" aria-label="Fechar" style="flex:none;width:40px;height:40px;border-radius:50%;border:1px solid rgba(212,155,133,.5);background:#fff;color:#3E2723;font-size:18px;cursor:pointer">&times;</button>
+            </div>
+            <button type="button" onclick="compartilharWhats()" style="min-height:50px;border-radius:12px;border:0;background:#15803D;color:#fff;font-size:15px;font-weight:700;cursor:pointer">Enviar pelo WhatsApp</button>
+            <button type="button" onclick="compartilharCopiar()" style="min-height:50px;border-radius:12px;border:1px solid #006D5B;background:#fff;color:#006D5B;font-size:15px;font-weight:700;cursor:pointer">Copiar link</button>
+            <button type="button" id="share-outros" onclick="compartilharOutros()" style="display:none;min-height:50px;border-radius:12px;border:1px solid rgba(212,155,133,.6);background:#FDF9F5;color:#3E2723;font-size:15px;font-weight:700;cursor:pointer;align-items:center;justify-content:center">Outros aplicativos (com a foto)</button>
+            <div id="share-aviso" role="status" style="min-height:18px;text-align:center;font-size:13px;font-weight:600;color:#006D5B"></div>
+        </div>
     </div>
 
     <!-- Rodapé Interativo Manhub + Copyright -->
@@ -487,6 +505,7 @@
             document.getElementById('loading-spinner').classList.add('hidden');
             updateCategories();
             renderProducts();
+            abrirDoLink();
         }
 
         function updateCategories() {
@@ -544,9 +563,14 @@
                                 ${p.preco_antigo ? `<span class="text-[10px] text-gray-400 line-through block">${fmtBRL(p.preco_antigo)}</span>` : ''}
                                 <span class="font-bold text-base text-marromCafe">${fmtBRL(p.preco)}</span>
                             </div>
-                            <button onclick="addToCart(${Number(p.id)})" aria-label="Adicionar à sacola" class="bg-verdePetroleo hover:bg-verdeHover text-white w-9 h-9 rounded-xl flex items-center justify-center shadow transition">
-                                <i class="fa-solid fa-bag-shopping text-xs"></i>
-                            </button>
+                            <div class="flex items-center gap-1.5">
+                                <button onclick="abrirCompartilhar(${Number(p.id)})" aria-label="Compartilhar ${esc(p.nome)}" class="bg-white border border-rosegold/40 text-marromCafe w-9 h-9 rounded-xl flex items-center justify-center shadow-sm transition">
+                                    <i class="fa-solid fa-share-nodes text-xs"></i>
+                                </button>
+                                <button onclick="addToCart(${Number(p.id)})" aria-label="Adicionar à sacola" class="bg-verdePetroleo hover:bg-verdeHover text-white w-9 h-9 rounded-xl flex items-center justify-center shadow transition">
+                                    <i class="fa-solid fa-bag-shopping text-xs"></i>
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -566,11 +590,11 @@
             const lista = (Array.isArray(p.imagens) && p.imagens.length) ? p.imagens : [p.imagem || IMG_PADRAO];
             return lista.filter(Boolean);
         }
-        let zoomFotos = [], zoomIdx = 0, zoomNome = '';
+        let zoomFotos = [], zoomIdx = 0, zoomNome = '', zoomProd = null;
         function abrirZoom(id) {
             const p = products.find(x => String(x.id) === String(id));
             if (!p) return;
-            zoomFotos = fotosDoProduto(p); zoomIdx = 0; zoomNome = p.nome || '';
+            zoomFotos = fotosDoProduto(p); zoomIdx = 0; zoomNome = p.nome || ''; zoomProd = p;
             const box = document.getElementById('lightbox');
             box.classList.remove('hidden'); box.classList.add('flex');
             document.body.classList.add('travado');
@@ -580,6 +604,13 @@
             const img = document.getElementById('lightbox-img');
             img.src = zoomFotos[zoomIdx]; img.alt = zoomNome;
             document.getElementById('lightbox-legenda').textContent = zoomNome;
+            if (zoomProd) {
+                const bt = 'min-height:44px;padding:0 16px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;';
+                document.getElementById('zoom-acoes').innerHTML =
+                    `<span style="color:#fff;font-size:18px;font-weight:800;margin-right:4px">${fmtBRL(zoomProd.preco)}</span>` +
+                    `<button type="button" onclick="addToCart(${Number(zoomProd.id)})" style="${bt}border:0;background:#006D5B;color:#fff">Adicionar à sacola</button>` +
+                    `<button type="button" onclick="abrirCompartilhar(${Number(zoomProd.id)})" aria-label="Compartilhar" style="${bt}border:1px solid rgba(255,255,255,.8);background:transparent;color:#fff">Compartilhar</button>`;
+            }
             const varias = zoomFotos.length > 1;
             ['zoom-prev', 'zoom-next'].forEach(i => { const b = document.getElementById(i); b.classList.toggle('hidden', !varias); b.classList.toggle('flex', varias); });
             document.getElementById('zoom-pontos').innerHTML = varias
@@ -596,6 +627,7 @@
             box.classList.add('hidden'); box.classList.remove('flex');
             document.getElementById('lightbox-img').src = '';
             document.body.classList.remove('travado');
+            try { const u = new URL(location.href); if (u.searchParams.has('produto')) { u.searchParams.delete('produto'); history.replaceState(null, '', u.pathname + (u.search || '') + u.hash); } } catch (e) {}
         }
         document.addEventListener('keydown', (e) => {
             const aberto = !document.getElementById('lightbox').classList.contains('hidden');
@@ -606,6 +638,73 @@
                 else if (!document.getElementById('menu-drawer').classList.contains('hidden')) fecharMenu();
             }
         });
+        // ---------- compartilhar produto (link, WhatsApp, outros aplicativos) ----------
+        const BASE_LOJA = location.origin + location.pathname.replace(/index\.html$/, '');
+        function linkDoProduto(id) { return BASE_LOJA + '?produto=' + encodeURIComponent(id); }
+        function textoProduto(p) { return `${p.nome} - ${fmtBRL(p.preco)}\nVeja na Loja do Helcinho:`; }
+        let shareProd = null, shareArquivo = null;
+        function abrirCompartilhar(id) {
+            const p = products.find(x => String(x.id) === String(id));
+            if (!p) return;
+            shareProd = p; shareArquivo = null;
+            document.getElementById('share-nome').textContent = p.nome || '';
+            document.getElementById('share-aviso').textContent = '';
+            document.getElementById('share-outros').style.display = navigator.share ? 'flex' : 'none';
+            document.getElementById('share-sheet').style.display = 'flex';
+            // baixa a foto já agora: no celular o compartilhamento precisa ser disparado logo após o toque
+            if (navigator.share && p.imagem) {
+                fetch(p.imagem).then(r => r.ok ? r.blob() : null).then(b => {
+                    if (b && shareProd === p) shareArquivo = new File([b], 'produto.' + (/png/.test(b.type) ? 'png' : 'jpg'), { type: b.type || 'image/jpeg' });
+                }).catch(() => {});
+            }
+        }
+        function fecharCompartilhar() { document.getElementById('share-sheet').style.display = 'none'; shareProd = null; shareArquivo = null; }
+        function avisoCompartilhar(t) { document.getElementById('share-aviso').textContent = t; }
+        function compartilharWhats() {
+            if (!shareProd) return;
+            window.open('https://wa.me/?text=' + encodeURIComponent(textoProduto(shareProd) + '\n' + linkDoProduto(shareProd.id)), '_blank');
+            fecharCompartilhar();
+        }
+        async function compartilharCopiar() {
+            if (!shareProd) return;
+            const link = linkDoProduto(shareProd.id);
+            try {
+                await navigator.clipboard.writeText(link);
+            } catch (e) {
+                try {
+                    const t = document.createElement('textarea');
+                    t.value = link; t.style.position = 'fixed'; t.style.opacity = '0';
+                    document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove();
+                } catch (e2) { return avisoCompartilhar('Não consegui copiar. Link: ' + link); }
+            }
+            avisoCompartilhar('Link copiado!');
+        }
+        async function compartilharOutros() {
+            if (!shareProd || !navigator.share) return;
+            const p = shareProd, link = linkDoProduto(p.id), texto = textoProduto(p) + '\n' + link;
+            try {
+                if (shareArquivo && navigator.canShare && navigator.canShare({ files: [shareArquivo] })) {
+                    await navigator.share({ files: [shareArquivo], title: p.nome, text: texto });
+                } else {
+                    await navigator.share({ title: p.nome, text: textoProduto(p), url: link });
+                }
+                fecharCompartilhar();
+            } catch (e) {
+                if (e && e.name === 'AbortError') return;
+                try { await navigator.share({ title: p.nome, text: textoProduto(p), url: link }); fecharCompartilhar(); }
+                catch (e2) { if (!e2 || e2.name !== 'AbortError') avisoCompartilhar('Não deu para abrir o compartilhamento. Use "Copiar link".'); }
+            }
+        }
+        // link direto: ?produto=123 abre o produto
+        function abrirDoLink() {
+            try {
+                const id = new URLSearchParams(location.search).get('produto');
+                if (!id) return;
+                const p = products.find(x => String(x.id) === String(id) && x.ativo !== false);
+                if (p) abrirZoom(p.id);
+            } catch (e) {}
+        }
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('share-sheet').style.display === 'flex') fecharCompartilhar(); });
         // deslizar o dedo para trocar de foto
         (function () {
             let x0 = null; const box = document.getElementById('lightbox');
