@@ -1,7 +1,7 @@
 // Service worker do painel administrativo (Loja do Helcinho)
 // Estratégia: rede primeiro (sempre a versão mais nova); se estiver sem internet, usa a cópia guardada.
 // Nunca guarda chamadas ao Supabase (dados sempre atuais).
-const VERSAO = 'helcinho-admin-v32';
+const VERSAO = 'helcinho-admin-v33';
 const ARQUIVOS = [
   'admin.html',
   'admin.webmanifest',

@@ -1285,6 +1285,7 @@
             const acoes = {
                 'del-pedido': () => deletePedido(id),
                 'edit-prod': () => editProduct(id),
+                'baixa-est': () => estoqueBaixaAbrir(id),
                 'insta-prod': () => { if (window.estudioAbrir) window.estudioAbrir(id); },
                 'del-prod': () => deleteProduct(id),
                 'edit-cli': () => editClient(id),
@@ -2157,22 +2158,110 @@
             listEl.innerHTML = lista.map(p => {
                 const est = Number(p.estoque_atual ?? 0);
                 const corEst = est <= 0 ? 'text-red-600 font-bold' : (est <= 3 ? 'text-amber-600 font-bold' : '');
+                const btn = 'h-11 rounded-lg flex items-center justify-center gap-1.5 font-semibold ';
                 return `
-                <div class="flex items-center justify-between bg-creme p-3 rounded-xl border border-rosegold/20 text-xs gap-2">
-                    <div class="flex items-center gap-3 min-w-0">
-                        <img src="${esc(p.imagem || 'https://images.unsplash.com/photo-1523293182086-7651a899d37f?w=500')}" class="w-10 h-10 object-contain bg-white rounded-lg p-1 shrink-0">
-                        <div class="min-w-0">
-                            <h4 class="font-bold uppercase">${esc(p.nome)} (${esc(p.categoria)} - ${esc(p.genero || 'Unissex')})</h4>
-                            <p class="text-gray-500">${fmtBRL(p.preco)} | Estoque: <span class="${corEst}">${esc(est)}</span></p>
+                <div class="bg-creme p-3 rounded-xl border border-rosegold/20 text-xs space-y-3">
+                    <div class="flex items-start gap-3">
+                        <img src="${esc(p.imagem || 'https://images.unsplash.com/photo-1523293182086-7651a899d37f?w=500')}" class="w-16 h-16 object-contain bg-white rounded-lg p-1 shrink-0">
+                        <div class="min-w-0 flex-1">
+                            <h4 class="font-bold uppercase text-sm leading-snug break-words">${esc(p.nome)}</h4>
+                            <p class="text-gray-500 mt-0.5">${esc(p.categoria)} · ${esc(p.genero || 'Unissex')}</p>
+                            <div class="flex items-center justify-between gap-2 mt-2">
+                                <span class="font-bold text-sm text-marromCafe">${fmtBRL(p.preco)}</span>
+                                <span class="text-gray-600">Estoque: <span class="${corEst}">${esc(est)}</span></span>
+                            </div>
                         </div>
                     </div>
-                    <div class="flex gap-2 shrink-0">
-                        <button type="button" data-act="insta-prod" data-id="${esc(p.id)}" aria-label="Publicar no Instagram" class="px-3 py-1.5 rounded-lg text-white" style="background:linear-gradient(45deg,#F9A03F,#E1306C,#833AB4)"><i class="fa-brands fa-instagram"></i></button>
-                        <button type="button" data-act="edit-prod" data-id="${esc(p.id)}" class="bg-blue-100 text-blue-700 px-3 py-1.5 rounded-lg font-semibold hover:bg-blue-200"><i class="fa-solid fa-pen"></i> Editar</button>
-                        <button type="button" data-act="del-prod" data-id="${esc(p.id)}" class="bg-red-100 text-red-600 px-3 py-1.5 rounded-lg hover:bg-red-200"><i class="fa-solid fa-trash"></i></button>
+                    <div class="flex gap-2">
+                        <button type="button" data-act="insta-prod" data-id="${esc(p.id)}" aria-label="Publicar no Instagram" class="${btn}w-12 shrink-0 text-white" style="background:linear-gradient(45deg,#F9A03F,#E1306C,#833AB4)"><i class="fa-brands fa-instagram text-base"></i></button>
+                        <button type="button" data-act="edit-prod" data-id="${esc(p.id)}" class="${btn}flex-1 bg-blue-100 text-blue-700 hover:bg-blue-200"><i class="fa-solid fa-pen"></i> Editar</button>
+                        <button type="button" data-act="baixa-est" data-id="${esc(p.id)}" class="${btn}flex-1 bg-amber-100 text-amber-800 hover:bg-amber-200"><i class="fa-solid fa-boxes-packing"></i> Baixar</button>
+                        <button type="button" data-act="del-prod" data-id="${esc(p.id)}" aria-label="Excluir produto" class="${btn}w-12 shrink-0 bg-red-100 text-red-600 hover:bg-red-200"><i class="fa-solid fa-trash"></i></button>
                     </div>
                 </div>`;
             }).join('');
+        }
+
+        // =====================================================================
+        // BAIXA MANUAL DE ESTOQUE (botão "Baixar" ao lado de cada produto)
+        // Lê o estoque de novo no banco, confere e só então grava (não usa o número da tela).
+        // =====================================================================
+        let bxId = null, bxQtd = 1, bxAtual = 0, bxOcupado = false;
+        function bxFolha() {
+            let f = document.getElementById('bx-folha');
+            if (f) return f;
+            f = document.createElement('div'); f.id = 'bx-folha';
+            f.setAttribute('role', 'dialog'); f.setAttribute('aria-modal', 'true');
+            f.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:99990;background:rgba(62,39,35,.5);display:none;flex-direction:column;justify-content:flex-end;font-family:inherit;color:#3E2723';
+            f.addEventListener('click', (e) => {
+                if (e.target === f || e.target.closest('[data-bx="x"]')) return bxFechar();
+                const b = e.target.closest('[data-bx]'); if (!b) return;
+                const a = b.getAttribute('data-bx');
+                if (a === 'menos') { bxQtd = Math.max(1, bxQtd - 1); bxDesenha(); }
+                else if (a === 'mais') { bxQtd = Math.min(Math.max(1, bxAtual), bxQtd + 1); bxDesenha(); }
+                else if (a === 'ok') estoqueBaixaConfirmar();
+            });
+            f.addEventListener('input', (e) => {
+                if (e.target.id !== 'bx-qtd') return;
+                const n = parseInt(e.target.value, 10);
+                bxQtd = isNaN(n) ? 1 : Math.max(1, Math.min(Math.max(1, bxAtual), n));
+                bxDesenha(true);
+            });
+            document.body.appendChild(f); return f;
+        }
+        function bxDesenha(mantemCampo) {
+            const f = bxFolha(), p = products.find(x => String(x.id) === String(bxId));
+            if (!p) return bxFechar();
+            const fica = Math.max(0, bxAtual - bxQtd), zerado = bxAtual <= 0;
+            const bt = 'width:48px;height:48px;border-radius:12px;border:1px solid rgba(212,155,133,.6);background:#fff;font-size:22px;font-weight:700;color:#3E2723;cursor:pointer';
+            const campo = f.querySelector('#bx-qtd');
+            if (mantemCampo && campo) {
+                f.querySelector('#bx-fica').textContent = String(fica);
+                f.querySelector('#bx-ok').textContent = 'Baixar ' + bxQtd + (bxQtd === 1 ? ' unidade' : ' unidades');
+                return;
+            }
+            f.innerHTML = '<div style="background:#fff;border-radius:18px 18px 0 0;padding:16px 14px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;box-sizing:border-box;max-height:90vh;overflow-y:auto">' +
+                '<div style="display:flex;align-items:center;gap:10px"><h2 style="flex:1;margin:0;font-size:17px;font-weight:800">Baixar estoque</h2><button type="button" data-bx="x" aria-label="Fechar" style="width:40px;height:40px;border-radius:50%;border:1px solid rgba(212,155,133,.5);background:#fff;font-size:20px;color:#3E2723;cursor:pointer">&times;</button></div>' +
+                '<div style="font-size:15px;font-weight:800;text-transform:uppercase;line-height:1.25">' + esc(p.nome) + '</div>' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;border-radius:12px;background:#FDF9F5;border:1px solid rgba(212,155,133,.4);padding:10px 12px;font-size:14px"><span>Estoque atual</span><strong style="font-size:18px;color:' + (zerado ? '#B91C1C' : '#3E2723') + '">' + bxAtual + '</strong></div>' +
+                (zerado ? '<div style="border-radius:12px;background:#FEE2E2;color:#B91C1C;padding:10px 12px;font-size:13px;font-weight:600">O estoque deste produto já está zerado. Para aumentar, use Editar.</div>' :
+                '<div style="font-size:12px;font-weight:700;color:#7A6A64">QUANTAS UNIDADES SAÍRAM?</div>' +
+                '<div style="display:flex;align-items:center;justify-content:center;gap:12px"><button type="button" data-bx="menos" aria-label="Diminuir" style="' + bt + '">&minus;</button>' +
+                '<input id="bx-qtd" type="number" inputmode="numeric" min="1" max="' + bxAtual + '" value="' + bxQtd + '" aria-label="Quantidade" style="width:96px;height:48px;text-align:center;font-size:22px;font-weight:800;border-radius:12px;border:2px solid #006D5B;background:#FDF9F5;color:#3E2723;font-family:inherit">' +
+                '<button type="button" data-bx="mais" aria-label="Aumentar" style="' + bt + '">+</button></div>' +
+                '<div style="text-align:center;font-size:14px;color:#7A6A64">Vai ficar com <strong id="bx-fica" style="color:#3E2723;font-size:16px">' + fica + '</strong></div>' +
+                '<button type="button" id="bx-ok" data-bx="ok" style="min-height:52px;border-radius:12px;border:0;background:#006D5B;color:#fff;font-size:15px;font-weight:700;cursor:pointer">Baixar ' + bxQtd + (bxQtd === 1 ? ' unidade' : ' unidades') + '</button>') +
+                '<button type="button" data-bx="x" style="min-height:46px;border-radius:12px;border:1px solid rgba(212,155,133,.6);background:#fff;color:#3E2723;font-size:14px;font-weight:700;cursor:pointer">Cancelar</button></div>';
+        }
+        function bxFechar() { const f = document.getElementById('bx-folha'); if (f) f.style.display = 'none'; bxId = null; bxOcupado = false; }
+        function estoqueBaixaAbrir(id) {
+            const p = products.find(x => String(x.id) === String(id));
+            if (!p) return;
+            bxId = p.id; bxQtd = 1; bxAtual = Number(p.estoque_atual ?? 0); bxOcupado = false;
+            bxFolha().style.display = 'flex'; bxDesenha();
+        }
+        async function estoqueBaixaConfirmar() {
+            if (bxOcupado || bxId == null) return;
+            bxOcupado = true;
+            const btn = document.getElementById('bx-ok'); if (btn) { btn.disabled = true; btn.style.opacity = '.6'; btn.textContent = 'Salvando...'; }
+            const id = bxId, qtd = bxQtd;
+            const p = products.find(x => String(x.id) === String(id));
+            let feito = false;
+            await seguro(async () => {
+                const linha = await db(sb.from('produtos').select('estoque_atual').eq('id', id).maybeSingle(), 'Ler estoque');
+                if (!linha) return aviso('Produto não encontrado.');
+                const atual = Number(linha.estoque_atual ?? 0);
+                if (atual <= 0) { bxAtual = 0; return aviso('O estoque já está zerado.'); }
+                if (qtd > atual) { bxAtual = atual; bxQtd = atual; aviso(`O estoque agora é ${atual}. Ajustei a quantidade.`); return; }
+                const novo = atual - qtd;
+                const gravou = await db(sb.from('produtos').update({ estoque_atual: novo }).eq('id', id).eq('estoque_atual', atual).select('id'), 'Baixar estoque');
+                if (!gravou || !gravou.length) { bxAtual = atual; return aviso('O estoque mudou enquanto você baixava. Confira o número e tente de novo.'); }
+                feito = true;
+                aviso(`Estoque de "${p ? p.nome : id}": ${atual} → ${novo}`, 'ok');
+            });
+            bxOcupado = false;
+            if (feito) { bxFechar(); await seguro(loadEstoque); }
+            else if (bxId != null) bxDesenha();
         }
 
         async function saveProduct(e) {
@@ -3058,7 +3147,6 @@ Obrigado pela preferência!`;
         // =====================================================================
         async function loadCategoriesSelect() {
             const select = document.getElementById('categoria');
-            const atual = select.value;
             let data = await db(sb.from('categorias').select('*'), 'Carregar categorias');
 
             // Primeira vez: grava as categorias iniciais na nuvem (e nunca mais recria depois de você excluir)
@@ -3075,6 +3163,9 @@ Obrigado pela preferência!`;
             const salvas = (data || []).map(c => c.nome).filter(Boolean);
             const dosProdutos = products.map(p => p.categoria).filter(Boolean);
             const todas = [...new Set([...salvas, ...dosProdutos])].sort();
+            // O valor escolhido é lido só agora, depois das esperas: se outra rotina trocou a categoria
+            // enquanto isto carregava (ex.: ao abrir "Editar"), ela não é desfeita.
+            const atual = select.value;
             select.innerHTML = todas.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
             if (atual && todas.includes(atual)) select.value = atual;
         }
