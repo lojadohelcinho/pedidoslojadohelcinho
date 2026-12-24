@@ -1265,5 +1265,216 @@ Obrigado pela preferência!`;
             window.addEventListener('load', () => navigator.serviceWorker.register('guia-sw.js').catch((err) => console.warn('Service worker não registrado:', err)));
         }
     </script>
+<script>
+// =====================================================================
+// CAIXAS DE SELEÇÃO NO ESTILO DO SISTEMA + PESQUISA DE PRODUTO EM BOTÕES
+// Este bloco é IDÊNTICO no painel e no Guia de Bolso. Se algo falhar, as
+// caixas nativas continuam funcionando (a <select> original nunca é removida).
+// =====================================================================
+(function () {
+    try {
+        var CSS = '' +
+            '.sb-oculto{position:absolute!important;opacity:0!important;pointer-events:none!important;width:1px!important;height:1px!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:hidden!important}' +
+            '.sb-trigger{display:flex!important;align-items:center;justify-content:space-between;gap:8px;text-align:left;cursor:pointer;min-height:44px;box-sizing:border-box}' +
+            '.sb-trigger[disabled]{opacity:.55;cursor:not-allowed}' +
+            '.sb-trigger .sb-txt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+            '.sb-trigger.sb-vazio .sb-txt{color:#9B8D87}' +
+            '.sb-trigger.sb-erro{border-color:#B91C1C!important}' +
+            '#sb-folha{position:fixed;inset:0;z-index:9000;display:none;align-items:flex-end;justify-content:center;background:rgba(62,39,35,.5)}' +
+            '#sb-folha .sb-painel{width:100%;max-width:520px;max-height:80vh;background:#fff;border-radius:18px 18px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));box-sizing:border-box;display:flex;flex-direction:column;gap:10px;font-family:inherit;color:#3E2723}' +
+            '#sb-folha .sb-topo{display:flex;align-items:center;gap:10px}' +
+            '#sb-folha .sb-titulo{flex:1;margin:0;font-size:17px;font-weight:800}' +
+            '#sb-folha .sb-x{width:40px;height:40px;border-radius:50%;border:1px solid rgba(212,155,133,.5);background:#fff;font-size:20px;line-height:1;color:#3E2723;cursor:pointer}' +
+            '#sb-folha .sb-busca{height:48px;box-sizing:border-box;border:1px solid #006D5B;border-radius:12px;background:#FDF9F5;padding:0 14px;font-size:16px;color:#3E2723;width:100%}' +
+            '#sb-folha .sb-lista{overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-bottom:4px}' +
+            '.sb-op{flex:none;width:100%;min-height:52px;box-sizing:border-box;text-align:left;border-radius:12px;border:1px solid rgba(212,155,133,.45);background:#FDF9F5;padding:10px 14px;display:flex;align-items:center;gap:10px;cursor:pointer;color:#3E2723;font-size:15px;font-weight:600;line-height:1.25;font-family:inherit}' +
+            '.sb-op.sb-sel{border:2px solid #006D5B;background:#E6F4F1}' +
+            '.sb-op[disabled]{opacity:.5;cursor:not-allowed}' +
+            '.sb-op .sb-t{flex:1;min-width:0}' +
+            '.sb-nada{padding:18px 4px;font-size:14px;color:#7A6A64;text-align:center}';
+        var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+
+        var CHEV = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7A6A64" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M6 9l6 6 6-6"/></svg>';
+        var CHECK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#006D5B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M5 12l5 5 9-10"/></svg>';
+        function esc2(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+        function sem(t) { return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+        var dVal = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+        var dIdx = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex');
+
+        // ---------- folha de opções (única, reaproveitada) ----------
+        var folha = document.createElement('div');
+        folha.id = 'sb-folha'; folha.setAttribute('role', 'dialog'); folha.setAttribute('aria-modal', 'true');
+        folha.innerHTML = '<div class="sb-painel"><div class="sb-topo"><h2 class="sb-titulo"></h2><button type="button" class="sb-x" aria-label="Fechar">&times;</button></div><input type="search" class="sb-busca" autocomplete="off" aria-label="Buscar"><div class="sb-lista"></div></div>';
+        document.body.appendChild(folha);
+        var elTitulo = folha.querySelector('.sb-titulo'), elBusca = folha.querySelector('.sb-busca'), elLista = folha.querySelector('.sb-lista');
+        var atual = null, overflowAntes = '';
+
+        function ehPlaceholder(o) { return o.value === '' && /^\s*selecione/i.test(o.text); }
+        function opcoesDe(sel) { return Array.prototype.filter.call(sel.options, function (o) { return !ehPlaceholder(o); }); }
+        function tituloDe(sel) {
+            var l = sel.getAttribute('aria-label');
+            if (l) return l;
+            var box = sel.parentElement, lab = null;
+            for (var i = 0; box && i < 3 && !lab; i++, box = box.parentElement) lab = box.querySelector('label');
+            return lab ? lab.textContent.replace(/\s+/g, ' ').trim() : 'Selecionar';
+        }
+        function desenhaLista() {
+            if (!atual) return;
+            var t = sem(elBusca.value), sel = atual, html = '', n = 0;
+            opcoesDe(sel).forEach(function (o) {
+                if (t && sem(o.text).indexOf(t) < 0) return;
+                var marcado = o.value === sel.value && !(sel.selectedIndex < 0);
+                n++;
+                html += '<button type="button" class="sb-op' + (marcado ? ' sb-sel' : '') + '" data-i="' + o.index + '"' + (o.disabled ? ' disabled' : '') + ' aria-pressed="' + marcado + '"><span class="sb-t">' + esc2(o.text) + '</span>' + (marcado ? CHECK : '') + '</button>';
+            });
+            elLista.innerHTML = n ? html : '<div class="sb-nada">Nada encontrado. Tente outra parte do nome.</div>';
+        }
+        function abre(sel) {
+            if (sel.disabled) return;
+            atual = sel;
+            elTitulo.textContent = tituloDe(sel);
+            var muitas = opcoesDe(sel).length > 7;
+            elBusca.style.display = muitas ? '' : 'none';
+            elBusca.value = ''; elBusca.placeholder = 'Buscar...';
+            desenhaLista();
+            overflowAntes = document.body.style.overflow; document.body.style.overflow = 'hidden';
+            folha.style.display = 'flex';
+            if (muitas) setTimeout(function () { try { elBusca.focus(); } catch (e) {} }, 60);
+        }
+        function fecha() {
+            folha.style.display = 'none'; atual = null; document.body.style.overflow = overflowAntes;
+        }
+        function escolhe(i) {
+            var sel = atual; if (!sel) return;
+            var o = sel.options[i]; if (!o || o.disabled) return;
+            sel.value = o.value;                       // dispara a atualização do botão
+            fecha();
+            sel.dispatchEvent(new Event('input', { bubbles: true }));
+            sel.dispatchEvent(new Event('change', { bubbles: true }));   // roda o onchange original
+        }
+        folha.addEventListener('click', function (e) {
+            if (e.target === folha || e.target.closest('.sb-x')) return fecha();
+            var b = e.target.closest('.sb-op'); if (b) escolhe(Number(b.getAttribute('data-i')));
+        });
+        elBusca.addEventListener('input', desenhaLista);
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && folha.style.display === 'flex') fecha(); });
+
+        // ---------- troca cada <select> por um botão no estilo do sistema ----------
+        function atualiza(sel) {
+            var b = sel._sbBtn; if (!b) return;
+            var o = sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
+            var txt = o ? o.text : '';
+            b.querySelector('.sb-txt').textContent = txt || 'Selecione...';
+            b.classList.toggle('sb-vazio', !o || ehPlaceholder(o) || (o.value === '' && !txt));
+            b.disabled = sel.disabled;
+            if (sel.value !== '') b.classList.remove('sb-erro');
+            if (atual === sel && folha.style.display === 'flex') desenhaLista();
+            if (typeof sel._sbDepois === 'function') { try { sel._sbDepois(); } catch (e) {} }
+        }
+        function melhora(sel) {
+            if (sel.dataset.sb || sel.multiple) return;
+            sel.dataset.sb = '1';
+            if (sel.id === 'cred-prod-select') { sel.classList.add('sb-oculto'); sel.tabIndex = -1; sel._sbBtn = null; ligaObservador(sel); return; }
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'sb-trigger ' + sel.className.replace(/\bhidden\b/, '');
+            b.innerHTML = '<span class="sb-txt"></span>' + CHEV;
+            b.setAttribute('aria-haspopup', 'dialog');
+            sel.parentNode.insertBefore(b, sel);
+            sel._sbBtn = b;
+            sel.classList.add('sb-oculto'); sel.tabIndex = -1;
+            b.addEventListener('click', function () { abre(sel); });
+            sel.addEventListener('invalid', function () { b.classList.add('sb-erro'); try { b.scrollIntoView({ block: 'center' }); } catch (e) {} });
+            Object.defineProperty(sel, 'value', { configurable: true, get: function () { return dVal.get.call(this); }, set: function (v) { dVal.set.call(this, v); atualiza(this); } });
+            Object.defineProperty(sel, 'selectedIndex', { configurable: true, get: function () { return dIdx.get.call(this); }, set: function (v) { dIdx.set.call(this, v); atualiza(this); } });
+            ligaObservador(sel);
+            atualiza(sel);
+        }
+        function ligaObservador(sel) {
+            var agendado = false;
+            new MutationObserver(function () {
+                if (agendado) return; agendado = true;
+                Promise.resolve().then(function () { agendado = false; atualiza(sel); });
+            }).observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+        }
+        function varre() { Array.prototype.forEach.call(document.querySelectorAll('select:not([data-sb])'), function (s) { try { melhora(s); } catch (e) {} }); }
+        var rodando = false;
+        new MutationObserver(function () {
+            if (rodando) return; rodando = true;
+            requestAnimationFrame(function () { rodando = false; varre(); });
+        }).observe(document.body, { childList: true, subtree: true });
+        varre();
+
+        // ---------- pesquisa de produto: resultados em botões grandes ----------
+        function fmtR(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); }
+        var listaBox = null;
+        function garantiaLista() {
+            if (listaBox && document.body.contains(listaBox)) return listaBox;
+            var busca = document.getElementById('cred-prod-busca'), sel = document.getElementById('cred-prod-select');
+            if (!busca || !sel) return null;
+            listaBox = document.createElement('div');
+            listaBox.id = 'cred-prod-lista';
+            listaBox.style.cssText = 'display:flex;flex-direction:column;gap:8px';
+            busca.parentNode.insertBefore(listaBox, busca.nextSibling);
+            busca.style.cssText += ';min-height:48px;font-size:16px';
+            listaBox.addEventListener('click', function (e) {
+                var lim = e.target.closest('[data-limpar]');
+                if (lim) { busca.value = ''; if (typeof credPreencherProdutos === 'function') credPreencherProdutos(); return; }
+                var b = e.target.closest('[data-pid]'); if (!b) return;
+                sel.value = b.getAttribute('data-pid');
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+                desenhaProdutos();
+            });
+            sel._sbDepois = desenhaProdutos;
+            return listaBox;
+        }
+        function desenhaProdutos() {
+            var box = garantiaLista(); if (!box) return;
+            var sel = document.getElementById('cred-prod-select'), busca = document.getElementById('cred-prod-busca');
+            var termo = sem(busca.value || '').trim();
+            var lista = (typeof products !== 'undefined' ? products : []).filter(function (p) {
+                return p.ativo !== false && (!termo || sem((p.nome || '') + ' ' + (p.categoria || '')).indexOf(termo) >= 0);
+            });
+            var escolhido = sel.value;
+            var html = '<div style="display:flex;align-items:center;justify-content:space-between"><span style="font-size:12px;font-weight:700;color:#7A6A64">' +
+                (lista.length === 1 ? '1 produto encontrado' : lista.length + ' produtos encontrados') + '</span>' +
+                (busca.value ? '<button type="button" data-limpar="1" style="min-height:36px;padding:0 10px;border:0;background:transparent;color:#006D5B;font-size:13px;font-weight:700;cursor:pointer">Limpar busca</button>' : '') + '</div>';
+            html += '<div style="max-height:372px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:2px">';
+            if (!lista.length) html += '<div class="sb-nada">Nada encontrado. Tente outra parte do nome.</div>';
+            lista.forEach(function (p) {
+                var m = String(p.id) === escolhido, est = Number(p.estoque_atual || 0);
+                html += '<button type="button" data-pid="' + esc2(p.id) + '" aria-pressed="' + m + '" style="flex:none;width:100%;min-height:64px;box-sizing:border-box;text-align:left;border-radius:12px;border:' + (m ? '2px solid #006D5B' : '1px solid rgba(212,155,133,.5)') + ';background:' + (m ? '#E6F4F1' : '#FDF9F5') + ';padding:10px 12px;display:flex;align-items:center;gap:10px;cursor:pointer;color:#3E2723;font-family:inherit">' +
+                    '<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><span style="font-size:15px;line-height:1.25;font-weight:700">' + esc2(p.nome) + '</span><span style="font-size:12px;color:#7A6A64">' + esc2(p.categoria || 'Geral') + '</span></span>' +
+                    '<span style="flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px"><strong style="font-size:15px">' + fmtR(p.preco) + '</strong><span style="font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px;background:' + (est > 0 ? '#E6F4F1' : '#FEE2E2') + ';color:' + (est > 0 ? '#006D5B' : '#B91C1C') + '">' + (est > 0 ? 'Estoque: ' + est : 'Sem estoque') + '</span></span></button>';
+            });
+            html += '</div>';
+            var esc = lista.filter(function (p) { return String(p.id) === escolhido; })[0];
+            if (esc) html += '<div style="border-radius:12px;background:#E6F4F1;border:1px solid #006D5B;padding:10px 12px;font-size:14px;font-weight:700;color:#006D5B">Escolhido: ' + esc2(esc.nome) + ' · ' + fmtR(esc.preco) + '</div>';
+            box.innerHTML = html;
+        }
+        if (typeof credPreencherProdutos === 'function') {
+            var origPreencher = credPreencherProdutos;
+            credPreencherProdutos = function () { var r = origPreencher.apply(this, arguments); try { desenhaProdutos(); } catch (e) {} return r; };
+        }
+        if (typeof credAddItem === 'function') {
+            var origAdd = credAddItem;
+            credAddItem = function () { var r = origAdd.apply(this, arguments); try { desenhaProdutos(); } catch (e) {} return r; };
+        }
+        // quantidade com botões − e +
+        var q = document.getElementById('cred-prod-qtd');
+        if (q && !q.dataset.sb) {
+            q.dataset.sb = '1';
+            var w = document.createElement('div');
+            w.style.cssText = 'flex:none;display:flex;align-items:center;border:1px solid rgba(212,155,133,.5);border-radius:12px;background:#fff;overflow:hidden';
+            q.parentNode.insertBefore(w, q);
+            function mk(t, d) { var b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.setAttribute('aria-label', d > 0 ? 'Aumentar' : 'Diminuir'); b.style.cssText = 'width:44px;height:46px;border:0;background:transparent;font-size:20px;font-weight:700;color:#3E2723;cursor:pointer'; b.onclick = function () { q.value = Math.max(1, (parseInt(q.value) || 1) + d); }; return b; }
+            w.appendChild(mk('−', -1)); w.appendChild(q); w.appendChild(mk('+', 1));
+            q.style.cssText += ';width:52px!important;border:0!important;text-align:center;font-weight:800;font-size:16px;background:transparent;padding:0;-moz-appearance:textfield';
+        }
+        garantiaLista();
+        desenhaProdutos();
+    } catch (err) { if (window.console) console.warn('Seletor bonito desativado:', err); }
+})();
+</script>
 </body>
 </html>
