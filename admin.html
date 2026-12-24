@@ -3140,11 +3140,11 @@ Obrigado pela preferência!`;
             '.sb-trigger.sb-erro{border-color:#B91C1C!important}' +
             '#sb-folha{position:fixed;inset:0;z-index:9000;display:none;align-items:flex-end;justify-content:center;background:rgba(62,39,35,.5)}' +
             '#sb-folha .sb-painel{width:100%;max-width:520px;max-height:80vh;background:#fff;border-radius:18px 18px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));box-sizing:border-box;display:flex;flex-direction:column;gap:10px;font-family:inherit;color:#3E2723}' +
-            '#sb-folha .sb-topo{display:flex;align-items:center;gap:10px}' +
+            '#sb-folha .sb-topo{flex:none;display:flex;align-items:center;gap:10px}' +
             '#sb-folha .sb-titulo{flex:1;margin:0;font-size:17px;font-weight:800}' +
             '#sb-folha .sb-x{width:40px;height:40px;border-radius:50%;border:1px solid rgba(212,155,133,.5);background:#fff;font-size:20px;line-height:1;color:#3E2723;cursor:pointer}' +
-            '#sb-folha .sb-busca{height:48px;box-sizing:border-box;border:1px solid #006D5B;border-radius:12px;background:#FDF9F5;padding:0 14px;font-size:16px;color:#3E2723;width:100%}' +
-            '#sb-folha .sb-lista{overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-bottom:4px}' +
+            '#sb-folha .sb-busca{flex:none;height:56px;min-height:56px;box-sizing:border-box;border:2px solid #006D5B;border-radius:14px;background:#FDF9F5;padding:0 16px;font-size:18px;line-height:normal;color:#3E2723;width:100%;font-family:inherit;outline:none;-webkit-appearance:none;appearance:none}' +
+            '#sb-folha .sb-lista{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-bottom:4px}' +
             '.sb-op{flex:none;width:100%;min-height:52px;box-sizing:border-box;text-align:left;border-radius:12px;border:1px solid rgba(212,155,133,.45);background:#FDF9F5;padding:10px 14px;display:flex;align-items:center;gap:10px;cursor:pointer;color:#3E2723;font-size:15px;font-weight:600;line-height:1.25;font-family:inherit}' +
             '.sb-op.sb-sel{border:2px solid #006D5B;background:#E6F4F1}' +
             '.sb-op[disabled]{opacity:.5;cursor:not-allowed}' +
@@ -3193,7 +3193,7 @@ Obrigado pela preferência!`;
             elTitulo.textContent = tituloDe(sel);
             var muitas = opcoesDe(sel).length > 7;
             elBusca.style.display = muitas ? '' : 'none';
-            elBusca.value = ''; elBusca.placeholder = 'Buscar...';
+            elBusca.value = ''; elBusca.placeholder = 'Digite para buscar...';
             desenhaLista();
             overflowAntes = document.body.style.overflow; document.body.style.overflow = 'hidden';
             folha.style.display = 'flex';
