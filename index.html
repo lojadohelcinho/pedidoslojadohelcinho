@@ -568,10 +568,10 @@
                                 <span class="font-bold text-base text-marromCafe">${fmtBRL(p.preco)}</span>
                             </div>
                             <div class="flex items-center gap-1.5">
-                                <button onclick="abrirCompartilhar(${Number(p.id)})" aria-label="Compartilhar ${esc(p.nome)}" class="bg-white border border-rosegold/40 text-marromCafe w-9 h-9 rounded-xl flex items-center justify-center shadow-sm transition">
+                                <button ${sem ? 'disabled aria-disabled="true" style="cursor:default"' : `onclick="abrirCompartilhar(${Number(p.id)})"`} aria-label="Compartilhar ${esc(p.nome)}" class="bg-white border border-rosegold/40 text-marromCafe w-9 h-9 rounded-xl flex items-center justify-center shadow-sm transition">
                                     <i class="fa-solid fa-share-nodes text-xs"></i>
                                 </button>
-                                ${sem ? `<span style="min-height:34px;padding:0 8px;border-radius:12px;background:#E5E5E5;color:#6B6B6B;font-size:11px;font-weight:800;display:inline-flex;align-items:center;white-space:nowrap">Sem estoque</span>` : `<button onclick="addToCart(${Number(p.id)})" aria-label="Adicionar à sacola" class="bg-verdePetroleo hover:bg-verdeHover text-white w-9 h-9 rounded-xl flex items-center justify-center shadow transition">
+                                ${sem ? `<button type="button" disabled aria-disabled="true" aria-label="Sem estoque" style="cursor:default" class="bg-verdePetroleo text-white w-9 h-9 rounded-xl flex items-center justify-center shadow"><i class="fa-solid fa-bag-shopping text-xs"></i></button>` : `<button onclick="addToCart(${Number(p.id)})" aria-label="Adicionar à sacola" class="bg-verdePetroleo hover:bg-verdeHover text-white w-9 h-9 rounded-xl flex items-center justify-center shadow transition">
                                     <i class="fa-solid fa-bag-shopping text-xs"></i>
                                 </button>`}
                             </div>
