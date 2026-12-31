@@ -747,6 +747,18 @@
                     <h2 class="font-bold text-base text-marromCafe"><i class="fa-solid fa-user-lock text-verdePetroleo mr-2"></i> Acesso ao painel</h2>
                     <p class="text-xs text-gray-500">Login atual: <b id="acesso-login-atual" class="text-marromCafe">—</b></p>
 
+                    <div id="digitais-bloco" class="space-y-3 border-b pb-4">
+                        <label class="block text-xs font-semibold text-marromCafe"><i class="fa-solid fa-fingerprint text-verdePetroleo mr-1"></i> Digitais para entrar <span class="font-normal text-gray-400">(até 3, todas no mesmo login)</span></label>
+                        <p class="text-[11px] text-gray-500">Cada pessoa cadastra a digital no próprio celular: entre uma vez com usuário e senha nele e use o botão abaixo. Depois disso, entra só com a digital. A senha continua valendo como reserva.</p>
+                        <p id="digitais-status" class="text-[11px] font-semibold text-gray-500"></p>
+                        <div id="digitais-lista" class="space-y-2"></div>
+                        <div class="flex flex-col sm:flex-row gap-3">
+                            <input type="text" id="digitais-nome" placeholder="Nome de quem vai usar (ex.: Helcinho, Maria)" autocomplete="off" class="flex-grow bg-creme border border-rosegold/30 rounded-xl px-4 py-2 text-sm">
+                            <button type="button" id="digitais-add" onclick="digitalCadastrar()" class="bg-verdePetroleo text-white px-6 py-2 rounded-xl font-semibold text-xs"><i class="fa-solid fa-plus mr-1"></i> Cadastrar digital neste celular</button>
+                        </div>
+                        <label class="flex items-center gap-2 text-xs font-semibold text-marromCafe"><input type="checkbox" id="digitais-usar" onchange="digitalUsarNeste(this.checked)" class="w-4 h-4"> Neste celular, abrir a tela de entrada já com a digital</label>
+                    </div>
+
                     <div class="space-y-2 border-b pb-4">
                         <label class="block text-xs font-semibold text-marromCafe">Novo nome de usuário <span class="font-normal text-gray-400">(3 a 30 letras minúsculas ou números, sem espaço e sem acento)</span></label>
                         <div class="flex flex-col sm:flex-row gap-3">
@@ -793,7 +805,7 @@
         // =====================================================================
             const SUPABASE_URL = 'https://mvozwxrcpnuozkshhsuu.supabase.co';
             const SUPABASE_ANON_KEY = 'sb_publishable_MDOBof344_XNrRFHaeCdNg_bVqO1BkH';
-        const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { experimental: { passkey: true } } });
 
         const TEMPLATE_COBRANCA_PADRAO =
             'Olá, {cliente}! Tudo bem? 😊\n' +
@@ -940,6 +952,7 @@
                 return;
             }
             abrirApp();
+            if (window.digitalOferta) seguro(window.digitalOferta);
         }
         async function handleLogout() {
             await sb.auth.signOut();
@@ -1002,6 +1015,7 @@
         async function loadAcesso() {
             const { data: { session } } = await sb.auth.getSession();
             setTxt('acesso-login-atual', session ? emailParaLogin(session.user.email) : '—');
+            if (window.digitalLista) seguro(window.digitalLista);
             const st = document.getElementById('acesso-codigo-status');
             if (!st) return;
             const { data, error } = await sb.rpc('admin_tem_codigo_recuperacao');
@@ -3997,6 +4011,166 @@ Obrigado pela preferência!`;
         confere();
     } catch (err) { console.error('Botão voltar indisponível:', err); }
 })('switchTab', 'dashboard');
+</script>
+<script>
+// Login com digital (passkey do Supabase). A senha continua sempre disponível como reserva.
+(function () {
+    'use strict';
+    var MAX = 3, CHAVE = 'helcinho_digital';   // '1' = este celular entra com digital | '0' = só senha | vazio = ainda não escolheu
+
+    function ler() { try { return localStorage.getItem(CHAVE); } catch (e) { return null; } }
+    function gravar(v) { try { localStorage.setItem(CHAVE, v); } catch (e) {} }
+    function suportado() {
+        try {
+            return !!window.PublicKeyCredential && !!sb && !!sb.auth &&
+                typeof sb.auth.signInWithPasskey === 'function' && typeof sb.auth.registerPasskey === 'function' &&
+                !!sb.auth.passkey && typeof sb.auth.passkey.list === 'function';
+        } catch (e) { return false; }
+    }
+    function esc2(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function msgErro(e) {
+        var t = ((e && (e.code || e.name)) || '') + ' ' + ((e && e.message) || '');
+        if (/passkey_disabled/i.test(t)) return 'A digital ainda não foi ligada no Supabase (Authentication › Passkeys).';
+        if (/credential_exists/i.test(t)) return 'Esta digital já está cadastrada neste celular.';
+        if (/too_many_passkeys/i.test(t)) return 'Limite de digitais atingido. Remova uma em Configurações.';
+        if (/credential_not_found/i.test(t)) return 'Esta digital não está cadastrada no sistema. Entre com usuário e senha.';
+        if (/NotAllowed|ABORT|cancel/i.test(t)) return 'Cancelado. Nada foi alterado.';
+        if (/NotSupported|InvalidState/i.test(t)) return 'Este celular não conseguiu usar a digital. Confira se o bloqueio de tela com digital está ligado.';
+        return 'Não foi possível usar a digital agora. Entre com usuário e senha.';
+    }
+    var DEDO = '<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 11c0 3-.5 5.5-1.8 8"/><path d="M8.5 19.5c1.2-2 1.7-4.6 1.7-7.5a1.8 1.8 0 0 1 3.6 0c0 3-.4 5.7-1.4 8"/><path d="M5.5 17c.6-1.5.9-3.3.9-5.5a5.6 5.6 0 0 1 11.2 0c0 1.5-.1 3-.4 4.3"/><path d="M3.5 13.5c0-.7 0-1.3.1-2A8.4 8.4 0 0 1 20.4 10"/><path d="M15.5 20c.7-1.4 1.2-3 1.5-4.7"/></svg>';
+
+    // ---------- tela de entrada ----------
+    var topo, rodape, outros = [];
+    function mostraTopo(sim) {
+        if (!topo) return;
+        topo.style.display = sim ? 'block' : 'none';
+        outros.forEach(function (el) { el.style.display = sim ? 'none' : ''; });
+        if (rodape) rodape.style.display = sim ? 'none' : 'block';
+    }
+    function erroDigital(txt) {
+        var e = document.getElementById('dig-erro');
+        if (e) { e.textContent = txt || ''; e.style.display = txt ? 'block' : 'none'; }
+    }
+    async function entrarDigital() {
+        erroDigital('');
+        var bt = document.getElementById('dig-botao'); if (bt) bt.disabled = true;
+        try {
+            var r = await sb.auth.signInWithPasskey();
+            if (r && r.error) throw r.error;
+            if (!r || !r.data || !r.data.session) throw new Error('sem sessão');
+            abrirApp();
+        } catch (e) {
+            var m = msgErro(e); erroDigital(m);
+            if (rodape && rodape.style.display === 'none') { /* continua na tela da digital, com o link da senha */ }
+        } finally { if (bt) bt.disabled = false; }
+    }
+    function montaLogin() {
+        var f = document.querySelector('#login-overlay form');
+        if (!f || !suportado() || document.getElementById('dig-topo')) return;
+        var kids = Array.prototype.slice.call(f.children);
+        outros = kids.slice(1);
+        topo = document.createElement('div'); topo.id = 'dig-topo'; topo.style.cssText = 'display:none;text-align:center;padding:6px 0 2px';
+        topo.innerHTML =
+            '<button type="button" id="dig-botao" aria-label="Entrar com a digital" style="width:96px;height:96px;border-radius:50%;border:0;background:#006D5B;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px rgba(0,109,91,.35)">' + DEDO + '</button>' +
+            '<p style="margin:12px 0 2px;font-size:14px;font-weight:800;color:#3E2723">Toque para entrar com a digital</p>' +
+            '<p id="dig-erro" style="display:none;margin:8px 0 0;font-size:12px;font-weight:700;color:#DC2626"></p>' +
+            '<button type="button" id="dig-senha" style="margin-top:14px;min-height:44px;background:none;border:0;font-size:13px;font-weight:700;color:#006D5B;text-decoration:underline;cursor:pointer">Entrar com usuário e senha</button>';
+        f.insertBefore(topo, kids[1] || null);
+        rodape = document.createElement('button'); rodape.type = 'button'; rodape.id = 'dig-link';
+        rodape.style.cssText = 'display:block;width:100%;min-height:44px;border-radius:12px;border:1.5px solid #006D5B;background:#fff;color:#006D5B;font-size:13px;font-weight:700;cursor:pointer';
+        rodape.textContent = 'Entrar com a digital';
+        f.appendChild(rodape);
+        topo.querySelector('#dig-botao').onclick = entrarDigital;
+        rodape.onclick = function () { mostraTopo(true); entrarDigital(); };
+        topo.querySelector('#dig-senha').onclick = function () { mostraTopo(false); };
+        mostraTopo(ler() === '1');
+    }
+
+    // ---------- cadastro ----------
+    async function listar() {
+        var r = await sb.auth.passkey.list();
+        if (r && r.error) throw r.error;
+        var d = r && r.data; return Array.isArray(d) ? d : ((d && d.passkeys) || []);
+    }
+    async function cadastrar(pedeNome) {
+        if (!suportado()) return aviso('Este aparelho ou navegador não consegue usar digital.');
+        var lista;
+        try { lista = await listar(); } catch (e) { return aviso(msgErro(e)); }
+        if (lista.length >= MAX) return aviso('Já existem ' + MAX + ' digitais cadastradas. Remova uma para cadastrar outra.');
+        var campo = document.getElementById('digitais-nome'), nome = campo ? campo.value.trim() : '';
+        if (pedeNome || !nome) {
+            nome = await perguntar('Nome de quem vai usar esta digital (ex.: Helcinho, Maria):', nome);
+            if (nome === null) return false;
+            nome = nome.trim();
+        }
+        if (!nome) return aviso('Escreva o nome de quem vai usar a digital.');
+        try {
+            var r = await sb.auth.registerPasskey();
+            if (r && r.error) throw r.error;
+            var id = r && r.data && r.data.id;
+            if (id) { try { await sb.auth.passkey.update({ passkeyId: id, friendlyName: nome.slice(0, 120) }); } catch (e) {} }
+            gravar('1'); if (campo) campo.value = '';
+            aviso('Digital de ' + nome + ' cadastrada!', 'ok');
+            desenha(); return true;
+        } catch (e) { aviso(msgErro(e)); return false; }
+    }
+    window.digitalCadastrar = function () { return cadastrar(false); };
+    window.digitalOferta = async function () {
+        if (!suportado() || ler() !== null) return;
+        var sim = await confirmar('Quer entrar com a digital neste celular?\n\nOK: você cadastra a digital agora e, nas próximas vezes, entra só com ela.\nCancelar: continua com usuário e senha (dá para mudar depois em Configurações).');
+        if (!sim) { gravar('0'); return; }
+        await cadastrar(true);
+    };
+    window.digitalUsarNeste = function (ligado) { gravar(ligado ? '1' : '0'); };
+    window.digitalRenomear = async function (id, atual) {
+        var n = await perguntar('Novo nome para esta digital:', atual || ''); if (n === null || !n.trim()) return;
+        try { var r = await sb.auth.passkey.update({ passkeyId: id, friendlyName: n.trim().slice(0, 120) }); if (r && r.error) throw r.error; aviso('Nome alterado.', 'ok'); } catch (e) { aviso(msgErro(e)); }
+        desenha();
+    };
+    window.digitalRemover = async function (id, nome) {
+        if (!(await confirmar('Remover a digital "' + nome + '"?\nQuem usa essa digital passa a entrar só com usuário e senha.'))) return;
+        try { var r = await sb.auth.passkey.delete({ passkeyId: id }); if (r && r.error) throw r.error; aviso('Digital removida.', 'ok'); } catch (e) { aviso(msgErro(e)); }
+        desenha();
+    };
+
+    // ---------- Configurações ----------
+    function fmt(d) { try { return new Date(d).toLocaleDateString('pt-BR'); } catch (e) { return ''; } }
+    async function desenha() {
+        var lista = document.getElementById('digitais-lista'), st = document.getElementById('digitais-status');
+        if (!lista || !st) return;
+        var add = document.getElementById('digitais-add'), nome = document.getElementById('digitais-nome'), usar = document.getElementById('digitais-usar');
+        if (!suportado()) {
+            st.textContent = 'Este aparelho ou navegador não consegue usar digital.'; lista.innerHTML = '';
+            [add, nome, usar].forEach(function (e) { if (e) e.disabled = true; }); return;
+        }
+        if (usar) usar.checked = ler() === '1';
+        var itens;
+        try { itens = await listar(); } catch (e) { st.textContent = msgErro(e); st.className = 'text-[11px] font-semibold text-amber-600'; lista.innerHTML = ''; return; }
+        st.className = 'text-[11px] font-semibold ' + (itens.length ? 'text-green-600' : 'text-gray-500');
+        st.textContent = itens.length ? (itens.length + ' de ' + MAX + ' digitais cadastradas.') : 'Nenhuma digital cadastrada ainda.';
+        lista.innerHTML = itens.map(function (p) {
+            var n = p.friendly_name || 'Digital';
+            return '<div class="flex items-center gap-2 bg-creme border border-rosegold/30 rounded-xl px-3 py-2">' +
+                '<i class="fa-solid fa-fingerprint text-verdePetroleo"></i>' +
+                '<div class="min-w-0 flex-1"><div class="text-xs font-bold text-marromCafe truncate">' + esc2(n) + '</div>' +
+                '<div class="text-[10px] text-gray-500">cadastrada em ' + esc2(fmt(p.created_at)) + (p.last_used_at ? ' · último uso ' + esc2(fmt(p.last_used_at)) : '') + '</div></div>' +
+                '<button type="button" data-dig="ren" data-id="' + esc2(p.id) + '" data-n="' + esc2(n) + '" class="px-3 h-9 rounded-lg bg-white border border-rosegold/40 text-[11px] font-semibold text-marromCafe">Renomear</button>' +
+                '<button type="button" data-dig="rem" data-id="' + esc2(p.id) + '" data-n="' + esc2(n) + '" class="px-3 h-9 rounded-lg bg-red-100 text-red-700 text-[11px] font-semibold">Remover</button></div>';
+        }).join('');
+        var cheio = itens.length >= MAX;
+        if (add) { add.disabled = cheio; add.style.opacity = cheio ? '.5' : ''; }
+        if (nome) nome.disabled = cheio;
+    }
+    window.digitalLista = desenha;
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('[data-dig]'); if (!b) return;
+        if (b.dataset.dig === 'ren') window.digitalRenomear(b.dataset.id, b.dataset.n);
+        else if (b.dataset.dig === 'rem') window.digitalRemover(b.dataset.id, b.dataset.n);
+    });
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', montaLogin); else montaLogin();
+})();
 </script>
 </body>
 </html>
